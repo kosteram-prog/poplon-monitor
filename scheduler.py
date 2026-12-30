@@ -340,6 +340,16 @@ def farmer_suggestions_job():
         log.error(f"Sugestie nawodnienia SMS: {e}")
 
 
+def terrain_update_job():
+    try:
+        from trafficability import update
+        res = update.update_all()
+        n_alert = sum(len(r.get("alerty") or []) for r in res)
+        log.info(f"Teren: zaktualizowano {len(res)} obszarów, alertów {n_alert}")
+    except Exception as e:
+        log.error(f"Teren: aktualizacja nieudana: {e}")
+
+
 def start_scheduler():
     global _scheduler
     _scheduler = BackgroundScheduler()
@@ -351,8 +361,11 @@ def start_scheduler():
     # opcją w panelu operatora) — raz dziennie rano, czasu lokalnego serwera.
     _scheduler.add_job(farmer_suggestions_job, "cron", hour=6, minute=40,
                        id="farmer_suggestions_job", replace_existing=True)
+    # Teren (przejezdność): nowe sceny Sentinel-1, mapy na 10 dni i alerty — codziennie wcześnie rano.
+    _scheduler.add_job(terrain_update_job, "cron", hour=5, minute=50,
+                       id="terrain_update_job", replace_existing=True)
     _scheduler.start()
-    log.info("Scheduler uruchomiony (co 48h, poplony + moduł wodny; sugestie SMS codziennie 6:40)")
+    log.info("Scheduler uruchomiony (co 48h, poplony + moduł wodny; sugestie SMS codziennie 6:40; teren 5:50)")
 
 
 def stop_scheduler():

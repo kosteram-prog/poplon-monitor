@@ -208,3 +208,58 @@ wieloletnią (yield_multi.py, yield_multi_api.py, yield_report.py):
     z odpytywaniem statusu, mapa, tabele stref/dawek/gleby, eksporty.
     Tłumaczenia PL/EN/IT. Testy: tests/test_yield_multi.py (15 testów,
     bez sieci). Nowa zależność: pyshp>=2.3.
+
+--- 2026-11-15: Strefy w plikach SHP dopasowane do szerokości roboczej maszyny ---
+Każdy zabieg planu nawożenia ma pole "Szer. robocza [m]" (domyślnie 24 m, zakres 3–60).
+Plik SHP/GeoJSON zabiegu powstaje ze stref uogólnionych do tej szerokości:
+- wygładzenie na siatce ~2 m (promień ~1/4 szerokości) — znikają wypustki węższe niż ~pół szerokości,
+- fragmenty mniejsze niż 2 × szerokość² doklejane do sąsiedniej strefy (np. przy 24 m: < 0,12 ha),
+- granice upraszczane wspólnie (bez szczelin i nakładek), tolerancja szerokość/6 (3–6 m).
+Dawki rozdzielane na powierzchnie tych stref (masa zachowana), pas brzegowy = pole − strefy.
+Mapa aplikacyjna w raporcie PDF rysowana z tych samych poligonów co SHP; strefy wchłonięte
+(za małe dla maszyny) wypisane w raporcie i w panelu. Mapa stref i GeoTIFF bez zmian (10 m).
+Test na żywo (3 działki, 24 m): 0 szczelin, 0 nakładek, obwody CW, kg z pliku = kg z raportu (±4 kg).
+
+--- 2026-11-15: Wygładzone mapy w aplikacji (strefy plonu: jeden sezon i wielolecie) ---
+Nakładki na mapie (nakladka.png, rok_RRRR.png) w wysokiej rozdzielczości (~1000 px zamiast pikseli 10 m):
+gładki gradient 70–130%, miękka krawędź analizowanego wnętrza, przycięcie do obrysu pola.
+Obrysy stref na mapie z gładkimi granicami (strefy_widok.geojson; plik strefy.geojson do pobrania bez zmian).
+Panel wielolecia: przełącznik „Mapa na podglądzie": średnia z lat albo mapa względna każdego roku.
+Stare mapy i analizy przerysowują się same przy pierwszym podglądzie (z zapisanych GeoTIFF, bez zapytań do Copernicus).
+Wspólny moduł raster_smooth.py (nakładki, strefy do podglądu, strefy dla maszyn, mapy w raporcie).
+Wymaga restartu serwera aplikacji.
+
+--- 2026-11-16: Ocena „czy zmienna dawka się opłaci" + wykrywanie różnych upraw w obrysie ---
+Ocena (panel wielolecia + strona 1 raportu PDF z wykresem): kontrast stref (CV mapy średniej z lat)
+× spójność w czasie (średnia korelacja rang map z poszczególnych lat). Werdykty:
+  „Najpierw podziel pole" (w obrysie inna uprawa), „Stała dawka wystarczy" (kontrast < 8%),
+  „Najpierw zbadaj przyczynę" (kontrast ≥ 8%, spójność < 0,3), „Zmienna dawka ma sens"
+  (silne wskazanie: kontrast ≥ 12% i spójność ≥ 0,5). Stare analizy: ocena liczona z zapisanych map.
+Różne uprawy w obrysie: przy każdej nowej analizie 1 dodatkowe zapytanie na rok (mediana NDVI
+wiosną IV–V minus latem VII–VIII per piksel). Obszar odmienny w ≥ 2 latach, ≥ 0,3 ha i ≥ 5% pola
+= inna uprawa: ostrzeżenie, zaznaczenie na mapie (aplikacja + PDF), przycisk „Policz bez tej części"
+(nowa analiza bez tego obszaru + 15 m, ten sam płodozmian i plan). Stare analizy: przycisk
+„Sprawdź, czy w obrysie nie ma różnych upraw". API: POST /api/yield/analysis/{id}/mixed_check, /split.
+Test na żywo: „Test 1" (Syngenta) — wykryto 2,96 ha w latach 2021, 2023–25; po podziale: zmienna dawka
+ma sens. 3 działki LENs — bez fałszywych alarmów; 040605 i .153: zmienna dawka, .145: stała dawka.
+
+--- 2026-11-19: Wczytane pola = kandydaci do analizy plonów ---
+Zakładka Strefy plonu ma na górze kartę „Wczytane pola — kandydaci do analizy plonów": pola aktywne
+z modułu wodnego (obrys, uprawa) i działki z monitoringu poplonów (TERYT), połączone po numerze/nazwie.
+Status analizy po parcel_id albo nazwie: „wielolecie ✓", „mapy: lata"; domyślnie widać tylko pola bez analizy.
+Przyciski „Wielolecie" / „Jeden sezon" wypełniają formularz (nazwa, działka TERYT, obrys WKT, uprawa
+bieżącego sezonu z pola wodnego, okno sezonu) — plony trzeba wpisać ręcznie (API ich wymaga).
+Tylko frontend (static/index.html), istniejące GET: /api/water/field/list, /api/monitor/list,
+/api/yield/analysis, /api/yield/maps. Tłumaczenia PL/EN/IT.
+
+
+== Okna sezonu: cebula i pomidor (2026-11-23) ==
+Dopisano okna do map plonu (yield_mvi.CROP_WINDOWS): cebula/onion 1.06–31.07, pomidor/pomidory/tomato 1.07–31.08. Obie uprawy są na liście wyboru w panelu pojedynczego pola i w analizie wieloletniej.
+
+
+== Raport PDF: mapy pól wąskich i długich (2026-12-29) ==
+Gdy pole jest co najmniej 6 razy dłuższe niż szersze, raport pokazuje je pionowo (północ u góry; pola wschód–zachód: zachód u góry), z powiększoną szerokością. Pole dzielone jest wzdłuż na kilka dużych odcinków (min. ok. 75 m): słabe < 95%, średnie, mocne > 105% średniej. Obok, na tej samej wysokości: opis odcinka (metry, ha, w ilu latach) i kolejne lata. Tabela stref zastąpiona opisem. Przed nim w raporcie jest zwykły widok (prawdziwe proporcje, północ u góry): mapa stref i mapy lat. Pozostałe pola bez zmian. (yield_report._strip_frame, strip_blocks, _strip_map_png)
+
+
+== Strefy z wielolecia: brzeg pola (2026-12-29) ==
+Dotąd odpadały wszystkie piksele bliżej niż 10 m od granicy. Teraz dochodzą piksele leżące w całości w polu, wyrównane (osobno dla każdego roku i boku pola) do poziomu najbliższego wnętrza. Bok, na którym poziom odbiega o ponad 25% (sąsiad dominuje), jest w danym roku pomijany. Zysk w teście: 9–28% powierzchni. Raport podaje surowy poziom brzegu. Dotyczy nowych analiz wieloletnich; mapa pojedynczego sezonu i starsze analizy bez zmian. (yield_multi.edge_ring, apply_edge; stats["edge"])

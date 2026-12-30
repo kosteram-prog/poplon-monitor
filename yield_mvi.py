@@ -55,6 +55,9 @@ CROP_WINDOWS = {
     "burak": ((7, 1), (9, 30)), "burak cukrowy": ((7, 1), (9, 30)), "sugar beet": ((7, 1), (9, 30)),
     "ziemniak": ((6, 15), (8, 31)), "ziemniaki": ((6, 15), (8, 31)), "potato": ((6, 15), (8, 31)),
     "bawełna": ((6, 15), (9, 15)), "bawelna": ((6, 15), (9, 15)), "cotton": ((6, 15), (9, 15)),
+    # warzywa polowe: pełne zwarcie łanu przed zaleganiem szczypioru / przed zbiorem
+    "cebula": ((6, 1), (7, 31)), "onion": ((6, 1), (7, 31)),
+    "pomidor": ((7, 1), (8, 31)), "pomidory": ((7, 1), (8, 31)), "tomato": ((7, 1), (8, 31)),
 }
 DEFAULT_WINDOW = ((6, 1), (9, 15))   # jak w artykule (czerwiec–wrzesień)
 
@@ -104,9 +107,10 @@ def _resolution_deg(lat: float) -> tuple:
     return resx, resy
 
 
-def fetch_mvi_raster(geom_4326, t_start: date, t_end: date):
+def fetch_mvi_raster(geom_4326, t_start: date, t_end: date, evalscript: Optional[str] = None):
     """Process API -> (tablica 4×H×W float32, transform rasterio, bounds).
-    Piksele poza geometrią pola = NaN (dataMask = 0)."""
+    Piksele poza geometrią pola = NaN (dataMask = 0). `evalscript` — inny
+    skrypt o 4 pasmach FLOAT32 na tej samej siatce (np. fenologia w yield_multi)."""
     import core
     import rasterio
     from shapely.geometry import mapping
@@ -125,7 +129,7 @@ def fetch_mvi_raster(geom_4326, t_start: date, t_end: date):
         },
         "output": {"resx": resx, "resy": resy,
                    "responses": [{"identifier": "default", "format": {"type": "image/tiff"}}]},
-        "evalscript": EVALSCRIPT_MVI,
+        "evalscript": evalscript or EVALSCRIPT_MVI,
     }
     headers = {"Authorization": f"Bearer {core.cdse_token()}", "Content-Type": "application/json",
                "Accept": "image/tiff"}
@@ -224,6 +228,31 @@ def zones_geojson(zones, valid, transform) -> dict:
     return {"type": "FeatureCollection", "features": feats}
 
 
+ZONES_VIEW = "strefy_widok.geojson"       # strefy z gładkimi granicami — tylko do pokazania na mapie
+
+
+def smooth_overlay_png(rel, valid, transform, field=None) -> bytes:
+    """Nakładka do mapy w aplikacji: plon względny (1.0 = średnia pola)
+    wygładzony w wysokiej rozdzielczości i przycięty do obrysu (raster_smooth)."""
+    import numpy as np
+    import raster_smooth as rs
+    return rs.overlay_png(np.where(valid, rel, np.nan).astype("float32"), transform, field)
+
+
+def write_zones_view(out_dir: str, zones, transform, field=None):
+    """strefy_widok.geojson: te same strefy co strefy.geojson, ale z gładkimi
+    granicami (do mapy w aplikacji; plik do pobrania zostaje pikselowy)."""
+    import raster_smooth as rs
+    try:
+        gj = rs.zones_view_geojson(zones, transform, field, ZONE_LABELS, ZONE_COLORS)
+        with open(os.path.join(out_dir, ZONES_VIEW), "w", encoding="utf-8") as f:
+            json.dump(gj, f)
+        return gj
+    except Exception as e:
+        log.warning("Gładkie strefy do podglądu niedostępne: %s", e)
+        return None
+
+
 def overlay_png(yld, valid, reported_yield: float) -> bytes:
     """Nakładka do mapy: kolor wg plonu względem średniej (0.7–1.3), przezroczyste tło."""
     import numpy as np
@@ -273,7 +302,8 @@ def build_yield_map(geom_4326, reported_yield: float, t_start: date, t_end: date
     with open(os.path.join(out_dir, "strefy.geojson"), "w", encoding="utf-8") as f:
         json.dump(gj, f)
     with open(os.path.join(out_dir, "nakladka.png"), "wb") as f:
-        f.write(overlay_png(res["yield"], res["valid"], reported_yield))
+        f.write(smooth_overlay_png(res["yield"] / reported_yield, res["valid"], transform, geom_4326))
+    write_zones_view(out_dir, res["zones"], transform, geom_4326)
     stats = res["stats"]
     stats["bounds"] = [bounds.left, bounds.bottom, bounds.right, bounds.top]
     # area_ha = analizowane wnętrze (bez pasa brzegowego), field_area_ha = całe pole

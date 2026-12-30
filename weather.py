@@ -318,7 +318,8 @@ def fetch_recent_and_forecast(geom_4326, past_days: int = 92,
     c = geom_4326.centroid
     params = {
         "latitude": _round_coord(c.y), "longitude": _round_coord(c.x),
-        "daily": "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_max,vapour_pressure_deficit_max",
+        "daily": "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_max,temperature_2m_min,"
+                 "temperature_2m_mean,snowfall_sum,vapour_pressure_deficit_max",
         "past_days": int(past_days), "forecast_days": int(forecast_days),
         "timezone": "auto",
     }
@@ -328,6 +329,9 @@ def fetch_recent_and_forecast(geom_4326, past_days: int = 92,
     et0s = daily.get("et0_fao_evapotranspiration") or []
     tmaxs = daily.get("temperature_2m_max") or []
     vpds = daily.get("vapour_pressure_deficit_max") or []
+    tmins = daily.get("temperature_2m_min") or []
+    tmeans = daily.get("temperature_2m_mean") or []
+    snows = daily.get("snowfall_sum") or []
     today = date.today()
     out = []
     for i, d_str in enumerate(dates):
@@ -340,6 +344,9 @@ def fetch_recent_and_forecast(geom_4326, past_days: int = 92,
             "precip_mm": precs[i] if i < len(precs) else None,
             "et0_mm": et0s[i] if i < len(et0s) else None,
             "tmax_c": tmaxs[i] if i < len(tmaxs) else None,
+            "tmin_c": tmins[i] if i < len(tmins) else None,
+            "tmean_c": tmeans[i] if i < len(tmeans) else None,
+            "snowfall_cm": snows[i] if i < len(snows) else None,
             "vpd_max_kpa": vpds[i] if i < len(vpds) else None,
             "is_forecast": d > today,
         })

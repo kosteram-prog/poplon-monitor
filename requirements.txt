@@ -14,3 +14,8 @@ numpy>=1.24
 reportlab>=4.0
 matplotlib>=3.8
 pyshp>=2.3
+
+lxml>=4.9
+# unrar-cffi (opcjonalnie) albo 7-Zip / tar.exe z Windows: rozpakowanie RAR z mapą glebowo-rolniczą
+osmium>=4.0          # drogi z OpenStreetMap (Geofabrik .pbf) dla tras
+scikit-image>=0.22   # wyznaczanie tras (MCP)

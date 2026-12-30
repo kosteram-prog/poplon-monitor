@@ -34,6 +34,7 @@ from yield_api import router as yield_router
 from yield_multi_api import router as yield_multi_router
 from farmer_panel import router as farmer_router
 from biomass_calibration import router as biomass_router
+from trafficability.api import router as terrain_router
 
 Path("uploads/photos").mkdir(parents=True, exist_ok=True)
 
@@ -107,6 +108,7 @@ app.include_router(yield_router)
 app.include_router(yield_multi_router)
 app.include_router(farmer_router)
 app.include_router(biomass_router)
+app.include_router(terrain_router)
 
 log = logging.getLogger("app")
 

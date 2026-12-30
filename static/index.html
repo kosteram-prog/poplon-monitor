@@ -75,6 +75,49 @@ button.primary[disabled]{background:#8DAF80;cursor:wait;box-shadow:none}
 button.secondary{padding:8px 14px;border:1.5px solid var(--line);border-radius:8px;
   background:var(--input-bg);color:var(--ink);font:600 13px "Inter",sans-serif;cursor:pointer;transition:all .15s}
 button.secondary:hover{background:var(--green-light);border-color:var(--green);color:var(--green-deep)}
+.ma-show{padding:6px 14px;border:1.5px solid var(--green);border-radius:999px;
+  background:var(--green-light);color:var(--green-deep);font:600 12.5px "Inter",sans-serif;cursor:pointer}
+.ma-show:hover,.ma-show.on{background:var(--green);border-color:var(--green);color:#fff}
+.yc-tbl{width:100%;font-size:12.5px;border-collapse:collapse}
+.yc-tbl th{color:var(--muted);font-weight:600;text-align:left;padding:0 6px 4px 0}
+.yc-tbl td{padding:6px 6px 6px 0;border-top:1px solid #EEF1EA;vertical-align:middle}
+.yc-tbl tr.on td{background:var(--green-light)}
+.yc-src{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin:1px 4px 1px 0;white-space:nowrap}
+.yc-todo{color:var(--muted)}
+.yc-done{color:var(--green-deep);font-weight:600}
+.yc-act{text-align:right;white-space:nowrap}
+.yc-act button{margin-left:4px}
+.yc-msg{margin-top:8px;font-size:12.5px;color:var(--green-deep)}
+.ma-del{margin-left:4px;padding:5px 8px;border:1.5px solid var(--line);border-radius:8px;
+  background:#fff;color:var(--muted);font:600 12px "Inter",sans-serif;cursor:pointer}
+.ma-del:hover{border-color:var(--alert);color:var(--alert);background:var(--alert-light)}
+.ma-files{margin-top:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--input-bg)}
+.ma-files-h{font:600 11px "Inter",sans-serif;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.ma-filebar{display:flex;flex-wrap:wrap;gap:8px}
+.ma-file{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;
+  border:1.5px solid var(--line);background:#fff;color:var(--ink);font:600 12.5px "Inter",sans-serif;
+  text-decoration:none;cursor:pointer;line-height:1.2}
+.ma-file small{display:block;font-weight:500;font-size:10.5px;color:var(--muted)}
+.ma-file:hover{border-color:var(--green);background:var(--green-light)}
+.ma-file.pdf{background:var(--green);border-color:var(--green);color:#fff}
+.ma-file.pdf small{color:rgba(255,255,255,.82)}
+.ma-file.pdf:hover{background:var(--green-deep)}
+.ma-file.shp{background:var(--soil);border-color:var(--soil);color:#fff}
+.ma-file.shp small{color:rgba(255,255,255,.82)}
+.ma-file.shp:hover{filter:brightness(1.08)}
+button.ma-file{font:600 12.5px "Inter",sans-serif}
+.ma-yrview{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.ma-yrview button{font:600 11.5px "Inter",sans-serif;padding:3px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:inherit;cursor:pointer}
+.ma-yrview button.on{background:var(--green-deep);border-color:var(--green-deep);color:#fff}
+.ma-dosegrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+@media (max-width:760px){.ma-dosegrid{grid-template-columns:1fr}}
+.ma-dosefile{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.ma-dosefile-name{flex:1;min-width:0;font:600 12.5px "Inter",sans-serif;line-height:1.25}
+.ma-dosefile-name small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
+.ma-file.sm{padding:6px 10px;border-radius:8px;flex:none}
+.ma-files-extra{margin-top:8px;font-size:12px;color:var(--muted)}
+.ma-files-extra a{color:var(--muted);margin-left:10px;text-decoration:none}
+.ma-files-extra a:hover{color:var(--green-deep);text-decoration:underline}
 .error{display:none;margin-top:12px;padding:11px 14px;border-radius:9px;
   background:var(--alert-light);border:1.5px solid #E8B0A0;color:#6A1C10;font-size:13.5px}
 #verdict{display:none;margin-top:20px;position:relative;overflow:hidden;
@@ -1560,16 +1603,18 @@ function _setHidden(id, hidden){ const el = document.getElementById(id); if(el) 
 
 /* Krótki opis zdarzenia agrotechnicznego z pól strukturalnych (zamiast
    długiego komunikatu serwera, który zostaje pod „Pełny opis”). */
-function _eventSummary(ev){
+function _eventSummary(ev, judged){
+  const sowing = judged && judged.parenKey === 'ev_paren_siew';
   const parts = [];
   if(ev.ndvi_before != null && ev.ndvi_after != null){
     parts.push(tf('ev_sum_ndvi', {a: _num(ev.ndvi_before), b: _num(ev.ndvi_after)}));
+    if(sowing) parts.push(t('ev_sum_siew_ndvi'));
   } else if(ev.vv_jump_db){
     parts.push(tf('ev_sum_radar_only', {x: _num(ev.vv_jump_db, 1)}));
   }
   if(ev.ndvi_before != null){
     if(ev.sar_confirmed) parts.push(t('ev_sum_sar_yes'));
-    else if(ev.s1_contradicts) parts.push(t('ev_sum_sar_no'));
+    else if(ev.s1_contradicts) parts.push(t(sowing ? 'ev_sum_sar_siew' : 'ev_sum_sar_no'));
   }
   if(ev.ndti_confirmed) parts.push(t('ev_sum_ndti'));
   if(ev.weather_explained) parts.push(t('ev_sum_weather'));
@@ -1577,13 +1622,18 @@ function _eventSummary(ev){
 }
 
 function _eventHtml(ev, idx, judged){
+  const sowing = judged && judged.parenKey === 'ev_paren_siew';
   const insar = (!ev.sar_confirmed && !ev.ndti_confirmed)
     ? `<button type="button" class="btn-insar" data-parcel="${esc((_lastMultiData && _lastMultiData.parcel_id) || '')}" data-date="${esc(ev.date)}"
          onclick="_requestInsarCoherence(this)">${esc(t('btn_insar'))}</button>
        <div class="insar-result" id="insarResult-${idx}"></div>`
     : '';
+  const note = sowing
+    ? `<p>${esc(t('ev_sum_siew_ndvi'))} ${esc(t('ev_sum_sar_siew'))}</p>`
+    : '';
   return `<details class="vd-ev-more">
       <summary>${esc(t('vd_full_desc'))}</summary>
+      ${note}
       <p>${esc(trServer(ev.message || ''))}</p>
       ${insar}
     </details>`;
@@ -1638,19 +1688,21 @@ function _episodeTitle(ep){
 }
 
 function _episodeSummary(ep){
-  if(ep.events.length === 1) return _eventSummary(ep.events[0]);
+  if(ep.events.length === 1) return _eventSummary(ep.events[0], ep.judged);
+  const sowing = ep.judged && ep.judged.parenKey === 'ev_paren_siew';
   const withNdvi = ep.events.filter(e => e.ndvi_before != null && e.ndvi_after != null);
   const parts = [_plural(ep.events.length, 'ep_events') + '.'];
   if(withNdvi.length){
     const big = withNdvi.reduce((a, b) => (b.ndvi_before - b.ndvi_after) > (a.ndvi_before - a.ndvi_after) ? b : a);
     parts.push(tf('ep_largest', {a: _num(big.ndvi_before), b: _num(big.ndvi_after), d: _fmtDate(big.date, false)}));
+    if(sowing) parts.push(t('ev_sum_siew_ndvi'));
   }
   const n = ep.events.length;
   const sarYes = ep.events.filter(e => e.sar_confirmed).length;
   const sarNo = ep.events.filter(e => e.s1_contradicts).length;
   if(sarYes === n) parts.push(t('ev_sum_sar_yes'));
   else if(sarYes > 0) parts.push(t('ep_sar_some'));
-  else if(sarNo === n) parts.push(t('ev_sum_sar_no'));
+  else if(sarNo === n) parts.push(t(sowing ? 'ev_sum_sar_siew' : 'ev_sum_sar_no'));
   if(ep.events.some(e => e.weather_explained)) parts.push(t('ev_sum_weather'));
   return parts.join(' ');
 }
@@ -1660,7 +1712,7 @@ function _episodeSummary(ep){
 function _episodeHtml(ep, key){
   if(ep.events.length === 1) return _eventHtml(ep.events[0], key + '-0', ep.judged);
   const rows = ep.events.map((ev, i) => `
-      <li><b>${esc(_fmtDate(ev.date))}</b> — ${esc(_eventSummary(ev))}
+      <li><b>${esc(_fmtDate(ev.date))}</b> — ${esc(_eventSummary(ev, ep.judged))}
         ${_eventHtml(ev, key + '-' + i, ep.judged)}</li>`).join('');
   return `<details class="vd-ev-more">
       <summary>${esc(tf('ep_single_events', {n: ep.events.length}))}</summary>
@@ -3618,6 +3670,14 @@ async function applyCalibration(newHigh, newMid){
 </script>
 
 <div class="page-water" id="viewYield" style="display:none">
+  <section class="card" id="ycCard" style="margin-bottom:20px">
+    <div class="card-h" data-i18n="yc_h">Wczytane pola — kandydaci do analizy plonów</div>
+    <div class="card-b">
+      <p class="hint" style="margin-bottom:10px" data-i18n="yc_intro">Pola z modułu wodnego i z monitoringu poplonów. Kliknij „Wielolecie” albo „Jeden sezon” — formularz wypełni się nazwą, obrysem i uprawą, zostaje wpisanie plonów.</p>
+      <div id="ycList"></div>
+      <div class="yc-msg" id="ycMsg" role="status"></div>
+    </div>
+  </section>
   <div class="monitor-grid" style="margin-bottom:20px">
     <section class="card">
       <div class="card-h" data-i18n="y_form_h">Nowa mapa stref plonu (MVI)</div>
@@ -3638,6 +3698,7 @@ async function applyCalibration(newHigh, newMid){
               <option value="żyto">żyto</option><option value="rzepak">rzepak</option>
               <option value="soja">soja</option><option value="burak cukrowy">burak cukrowy</option>
               <option value="ziemniak">ziemniak</option><option value="bawełna">bawełna</option>
+              <option value="cebula">cebula</option><option value="pomidor">pomidor</option>
             </select></div>
           <div><label data-i18n="y_year">Sezon (rok)</label>
             <input type="number" id="yYear" min="2017" max="2100" onchange="yieldFillWindow()"></div>
@@ -3686,22 +3747,9 @@ async function applyCalibration(newHigh, newMid){
           <button class="secondary" type="button" style="font-size:12px;margin-top:4px" onclick="maAddYear()" data-i18n="ma_add_year">+ dodaj rok</button>
         </div>
         <div>
-          <label style="font-weight:600;font-size:13px" data-i18n="ma_fert_h">Nawożenie (opcjonalnie — można też ustawić po policzeniu)</label>
-          <div class="field" style="margin-top:8px"><label data-i18n="ma_fert_name">Nawóz</label>
-            <input type="text" id="maFertName" data-i18n-ph="ma_fert_name_ph" placeholder="np. NPK 6-20-30"></div>
-          <div class="row2 field">
-            <div><label data-i18n="ma_dose">Dawka średnia [kg/ha]</label>
-              <input type="number" id="maDose" step="1" min="1" max="5000" placeholder="np. 300"></div>
-            <div><label data-i18n="ma_strategy">Strategia</label>
-              <select id="maStrategy" style="width:100%;border:1px solid var(--line);border-radius:7px;padding:9px;font:inherit;background:var(--input-bg)">
-                <option value="potencjal" data-i18n="ma_strat_pot">pod potencjał (więcej w strefach mocnych)</option>
-                <option value="wyrownawcza" data-i18n="ma_strat_wyr">wyrównawcza (więcej w strefach słabych)</option>
-              </select></div>
-          </div>
-          <div class="row2 field">
-            <div><label data-i18n="ma_dose_min">Dawka min [kg/ha]</label><input type="number" id="maDoseMin" step="1" min="0"></div>
-            <div><label data-i18n="ma_dose_max">Dawka max [kg/ha]</label><input type="number" id="maDoseMax" step="1" min="1"></div>
-          </div>
+          <label style="font-weight:600;font-size:13px" data-i18n="ma_fert_h">Plan nawożenia (opcjonalnie — można też ustawić po policzeniu)</label>
+          <div id="maFertPlan" style="margin-top:8px"></div>
+          <button class="secondary" type="button" style="font-size:12px;margin:0 0 12px" onclick="maPlanAddRow('ma')" data-i18n="ma_add_fert">+ dodaj zabieg</button>
           <button class="primary" id="maBtn" type="button" onclick="maCreate()" data-i18n="ma_btn">Policz strefy z wielolecia</button>
           <div class="error" id="maErr" style="margin-top:10px"></div>
           <p class="hint" style="margin-top:10px" data-i18n="ma_caveat">Dawki wyliczone z rozkładu potencjału plonowania — nie korygują automatycznie o zasobność gleby; tabela prób glebowych służy do ręcznej korekty przez agronoma. Plik SHP (WGS84, atrybut RATE w kg/ha) wgrywa się do terminala maszyny.</p>
@@ -3920,6 +3968,8 @@ switchTab = function(mode){
     if(!y.value){ y.value = new Date().getFullYear(); yieldFillWindow(); }
     loadYieldList();
     maEnsureYears();
+    ycLoadFields();
+    if(!document.querySelector('#maFertPlan .ma-fert-row')) maPlanAddRow('ma');
     loadMaList();
   }
 };
@@ -3992,16 +4042,17 @@ async function loadYieldList(){
   try{
     const r = await fetch('/api/yield/maps');
     const maps = await r.json();
+    ycMaps = maps; ycRender();
     if(!maps.length){ el.innerHTML = `<p class="empty-hint">${esc(t('y_none'))}</p>`; return; }
     el.innerHTML = `<table style="width:100%;font-size:12px;border-collapse:collapse">
       <tr style="color:var(--muted)"><th style="text-align:left">${esc(t('y_label'))}</th><th>${esc(t('y_crop'))}</th><th>${esc(t('y_period'))}</th>
-        <th>${esc(t('y_reported'))}</th><th>CV</th><th></th></tr>
+        <th>${esc(t('y_reported'))}</th><th title="${esc(t('y_cv_tip'))}">${esc(t('y_cv'))}</th><th></th></tr>
       ${maps.map(m => `<tr style="border-top:1px solid #EEF1EA">
         <td style="padding:4px 0">${esc(m.label || m.parcel_id || ('#' + m.id))}</td>
         <td style="text-align:center">${esc(m.crop_type)}</td>
         <td style="text-align:center">${esc(m.date_from)} – ${esc(m.date_to)}</td>
         <td style="text-align:center">${m.reported_yield_t_ha} t/ha</td>
-        <td style="text-align:center">${m.stats ? m.stats.cv_pct + '%' : (m.status === 'error' ? '⚠' : '…')}</td>
+        <td style="text-align:center" title="${esc(t('y_cv_tip'))}">${m.stats ? m.stats.cv_pct + '%' : (m.status === 'error' ? '⚠' : '…')}</td>
         <td style="text-align:right;white-space:nowrap">
           ${m.status === 'done' ? `<button class="secondary" style="font-size:11px;padding:2px 8px" type="button" onclick="showYieldMap(${m.id})">${esc(t('y_show'))}</button>` : `<span class="hint" title="${esc(m.error || '')}">${esc(t('y_failed'))}</span>`}
           <button class="secondary" style="font-size:11px;padding:2px 6px" type="button" onclick="yieldDelete(${m.id})">✕</button></td>
@@ -4018,7 +4069,8 @@ async function showYieldMap(id){
   yieldLayer.clearLayers();
   const bounds = [[b[1], b[0]], [b[3], b[2]]];
   L.imageOverlay(`/api/yield/map/${id}/overlay.png`, bounds, {opacity:0.85}).addTo(yieldLayer);
-  if(m.zones_geojson) L.geoJSON(m.zones_geojson, {style: f => ({color: '#222', weight: 0.6, fillOpacity: 0, opacity: 0.5}),
+  const zv = m.zones_view_geojson || m.zones_geojson;
+  if(zv) L.geoJSON(zv, {style: f => ({color: '#222', weight: 0.6, fillOpacity: 0, opacity: 0.5}),
     onEachFeature: (f, l) => l.bindTooltip(f.properties.label)}).addTo(yieldLayer);
   const polys = parseWktPolygons(m.geometry_wkt);
   if(polys.length) L.polygon(polys, {color:'#fff', weight:2, fill:false}).addTo(yieldLayer);
@@ -4046,8 +4098,8 @@ async function yieldDelete(id){
 
 /* --- Strefy z wielolecia + nawożenie zmienną dawką --- */
 const MA_INP = 'border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%';
-const MA_CROPS = ['kukurydza','pszenica','jęczmień','pszenżyto','żyto','rzepak','soja','burak cukrowy','ziemniak','bawełna'];
-let maPollTimer = null, maSoilTarget = null;
+const MA_CROPS = ['kukurydza','pszenica','jęczmień','pszenżyto','żyto','rzepak','soja','burak cukrowy','ziemniak','bawełna','cebula','pomidor'];
+let maPollTimer = null, maSoilTarget = null, maOpenId = null;
 
 function maEnsureYears(){
   const box = document.getElementById('maYears');
@@ -4070,6 +4122,130 @@ function maAddYear(year){
   box.appendChild(row);
 }
 
+/* Lista typowych nawozów do wyboru (nazwy produktów — bez tłumaczenia;
+ * tłumaczone są tylko etykiety grup i pozycja "inny"). */
+function maFertGroups(){
+  return [
+    [t('ma_fg_npk'), ['Polifoska 6 (NPK 6-20-30)', 'Polifoska 5 (NPK 5-15-30)', 'Polifoska 4 (NPK 4-12-32)',
+                      'Polifoska 8 (NPK 8-24-24)', 'Polifoska Tytan (NPK 6-25-25)', 'Polifoska Krzem (NPK 6-12-34)',
+                      'Polidap (NP 18-46)', 'Amofoska (NPK 4-16-18)', 'Amofoska (NPK 5-10-25)',
+                      'Lubofoska (NPK 4-12-12)', 'YaraMila (NPK 7-20-28)', 'YaraMila (NPK 14-14-21)',
+                      'YaraMila Complex (NPK 12-11-18)', 'NPK 8-15-30', 'NPK 5-10-25', 'NPK 15-15-15', 'NPK 16-16-16']],
+    [t('ma_fg_n'), ['Mocznik 46% N', 'Mocznik z inhibitorem ureazy 46% N', 'Saletra amonowa 34% N', 'Pulan 34,5% N',
+                    'Saletrzak / CAN 27% N', 'RSM 32% N', 'RSM 28% N', 'RSM S (26% N + 3% S)',
+                    'Siarczan amonu 21% N', 'Saletrosan (26% N + 13% S)', 'Saletra wapniowa 15,5% N']],
+    [t('ma_fg_p'), ['Superfosfat wzbogacony 40% P2O5', 'Super Fos Dar 40% P2O5', 'Superfosfat prosty 19% P2O5',
+                    'DAP (NP 18-46)', 'MAP (NP 12-52)', 'Fosforyt mielony']],
+    [t('ma_fg_k'), ['Sól potasowa 60% K2O (MOP)', 'Siarczan potasu 50% K2O (SOP)', 'Korn-Kali (40% K2O + Mg, S, Na)',
+                    'Patentkali (30% K2O + 10% MgO + S)', 'Saletra potasowa (13% N + 46% K2O)']],
+    [t('ma_fg_ca'), ['Wapno węglanowe', 'Wapno tlenkowe', 'Wapno magnezowe (węglanowe)', 'Kreda nawozowa',
+                     'Dolomit (Ca, Mg)', 'Kizeryt (Mg, S)', 'Siarczan magnezu (Epsom)', 'Gips (Ca, S)']],
+  ];
+}
+
+/* Wypełnia select nawozu; `name` — wartość do zaznaczenia. Nazwa w formacie
+ * "NPK n-p-k" spoza listy -> pozycja "inny" z trzema okienkami N/P₂O₅/K₂O;
+ * inna nazwa spoza listy -> doklejana jako dodatkowa opcja (nic nie ginie).
+ * Bez `name` zachowuje obecny wybór. Prefiks: 'ma' (formularz) / 'md' (panel). */
+const MA_NPK_RE = /^NPK\s+([\d.,]+)-([\d.,]+)-([\d.,]+)$/i;
+
+function maFertFill(prefix, name){
+  const sel = document.getElementById(prefix + 'FertName');
+  if(!sel) return;
+  if(name === undefined){
+    name = sel.value === '__custom' ? (maFertVal(prefix) || '__custom') : sel.value;
+  }
+  let found = !name || name === '__custom';
+  let groups = '';
+  for(const [label, items] of maFertGroups()){
+    groups += `<optgroup label="${esc(label)}">` + items.map(n => {
+      const hit = n === name;
+      if(hit) found = true;
+      return `<option${hit ? ' selected' : ''}>${esc(n)}</option>`;
+    }).join('') + '</optgroup>';
+  }
+  const m = !found && name !== '__custom' ? String(name).match(MA_NPK_RE) : null;
+  const legacy = !found && !m && name && name !== '__custom';
+  if(legacy) groups += `<option selected>${esc(name)}</option>`;
+  const custom = (!found && !legacy) || name === '__custom';
+  sel.innerHTML = `<option value="">${esc(t('ma_fert_none'))}</option>`
+    + `<option value="__custom"${custom ? ' selected' : ''}>${esc(t('ma_fert_other'))}</option>`
+    + groups;
+  if(m){
+    document.getElementById(prefix + 'FertN').value = m[1].replace(',', '.');
+    document.getElementById(prefix + 'FertP').value = m[2].replace(',', '.');
+    document.getElementById(prefix + 'FertK').value = m[3].replace(',', '.');
+  }
+  document.getElementById(prefix + 'FertBox').style.display = custom ? '' : 'none';
+}
+
+function maFertSelChange(prefix){
+  const sel = document.getElementById(prefix + 'FertName');
+  const custom = sel.value === '__custom';
+  document.getElementById(prefix + 'FertBox').style.display = custom ? '' : 'none';
+  if(custom) document.getElementById(prefix + 'FertN').focus();
+}
+
+/* Nazwa zabiegu: lista typowych terminów + „inny” z własnym tekstem.
+ * Zapisana zostaje polska nazwa (albo wpisany tekst), żeby raport się nie zmieniał po zmianie języka. */
+function maAppOptions(){
+  return [
+    ['Przedsiewnie', t('ma_app_presow')],
+    ['Startowe (z siewem)', t('ma_app_start')],
+    ['N1 — ruszenie wegetacji', t('ma_app_n1')],
+    ['N2 — strzelanie w źdźbło', t('ma_app_n2')],
+    ['N3 — kłoszenie', t('ma_app_n3')],
+    ['Pogłównie', t('ma_app_top')],
+    ['Dolistnie', t('ma_app_foliar')],
+    ['Jesienne PK', t('ma_app_autumn')],
+    ['Wapnowanie', t('ma_app_lime')],
+    ['Po zbiorze', t('ma_app_post')],
+  ];
+}
+
+function maAppFill(rp, label){
+  const sel = document.getElementById(rp + 'Label');
+  const box = document.getElementById(rp + 'LabelBox');
+  const inp = document.getElementById(rp + 'LabelCustom');
+  if(!sel || !box || !inp) return;
+  const known = maAppOptions().some(([val]) => val === label);
+  const custom = !!label && !known;
+  sel.innerHTML = `<option value="">${esc(t('ma_app_none'))}</option>`
+    + `<option value="__custom"${custom ? ' selected' : ''}>${esc(t('ma_app_other'))}</option>`
+    + maAppOptions().map(([val, txt]) => `<option value="${esc(val)}"${val === label ? ' selected' : ''}>${esc(txt)}</option>`).join('');
+  box.style.display = custom ? '' : 'none';
+  inp.value = custom ? label : '';
+}
+
+function maAppSelChange(rp){
+  const custom = document.getElementById(rp + 'Label').value === '__custom';
+  document.getElementById(rp + 'LabelBox').style.display = custom ? '' : 'none';
+  if(custom) document.getElementById(rp + 'LabelCustom').focus();
+}
+
+function maAppVal(rp){
+  const sel = document.getElementById(rp + 'Label');
+  if(!sel) return null;
+  if(sel.value === '__custom') return document.getElementById(rp + 'LabelCustom').value.trim() || null;
+  return sel.value || null;
+}
+
+function maFertVal(prefix){
+  const sel = document.getElementById(prefix + 'FertName');
+  if(!sel) return null;
+  if(sel.value === '__custom'){
+    const num = k => {
+      const x = parseFloat(document.getElementById(prefix + 'Fert' + k).value);
+      return isNaN(x) || x < 0 ? 0 : x;
+    };
+    const n = num('N'), p = num('P'), k = num('K');
+    if(!n && !p && !k) return null;
+    const f = x => String(x).replace('.', ',');
+    return `NPK ${f(n)}-${f(p)}-${f(k)}`;
+  }
+  return sel.value || null;
+}
+
 function maCollectYears(){
   const out = [];
   document.querySelectorAll('#maYears .ma-year-row').forEach(r => {
@@ -4081,14 +4257,85 @@ function maCollectYears(){
   return out;
 }
 
-function maFertParams(prefix){
-  const g = id => document.getElementById(prefix + id);
-  const dose = parseFloat(g('Dose').value);
-  if(!dose) return null;
-  const mn = parseFloat(g('DoseMin').value), mx = parseFloat(g('DoseMax').value);
-  return {fert_name: g('FertName').value.trim() || null, avg_dose_kg_ha: dose,
-          strategy: g('Strategy').value, rounding_kg: 5,
-          dose_min_kg_ha: isNaN(mn) ? null : mn, dose_max_kg_ha: isNaN(mx) ? null : mx};
+let maFertRowSeq = 0;
+
+/* Jeden wiersz planu nawożenia (nawóz + dawka + strategia + widełki).
+ * `data` — zapisane parametry do wstawienia (fert_name, avg_dose_kg_ha...). */
+function maPlanAddRow(prefix, data){
+  const box = document.getElementById(prefix + 'FertPlan');
+  if(!box || box.querySelectorAll('.ma-fert-row').length >= 12) return;
+  const rp = prefix + 'F' + (++maFertRowSeq);
+  const row = document.createElement('div');
+  row.className = 'ma-fert-row';
+  row.dataset.rp = rp;
+  row.style.cssText = 'border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:8px';
+  const lab = txt => `<label style="font-size:11px;color:var(--muted)">${esc(txt)}</label>`;
+  row.innerHTML = `
+    <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:6px;margin-bottom:6px">
+      <div>${lab(t('ma_app_label'))}<select id="${rp}Label" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%" onchange="maAppSelChange('${rp}')"></select>
+        <div id="${rp}LabelBox" style="display:none;margin-top:6px"><input type="text" id="${rp}LabelCustom" maxlength="60" placeholder="${esc(t('ma_app_label_ph'))}" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div></div>
+      <div>${lab(t('ma_app_term'))}<input type="text" id="${rp}Term" maxlength="40" placeholder="${esc(t('ma_app_term_ph'))}" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 28px;gap:6px;align-items:start">
+      <div>
+        <select id="${rp}FertName" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%" onchange="maFertSelChange('${rp}')"></select>
+        <div id="${rp}FertBox" style="display:none;margin-top:6px"><div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+          <div>${lab('N [%]')}<input type="number" id="${rp}FertN" min="0" max="100" step="0.5" placeholder="np. 6" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+          <div>${lab('P₂O₅ [%]')}<input type="number" id="${rp}FertP" min="0" max="100" step="0.5" placeholder="np. 20" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+          <div>${lab('K₂O [%]')}<input type="number" id="${rp}FertK" min="0" max="100" step="0.5" placeholder="np. 30" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+        </div></div>
+      </div>
+      <button class="secondary" type="button" style="font-size:11px;padding:4px 7px" onclick="this.closest('.ma-fert-row').remove()">✕</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:6px;margin-top:6px">
+      <div>${lab(t('ma_dose'))}<input type="number" id="${rp}Dose" step="1" min="1" max="5000" placeholder="np. 300" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+      <div>${lab(t('ma_strategy'))}<select id="${rp}Strategy" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%">
+        <option value="potencjal">${esc(t('ma_strat_pot'))}</option>
+        <option value="wyrownawcza">${esc(t('ma_strat_wyr'))}</option>
+      </select></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px">
+      <div>${lab(t('ma_dose_min'))}<input type="number" id="${rp}DoseMin" step="1" min="0" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+      <div>${lab(t('ma_dose_max'))}<input type="number" id="${rp}DoseMax" step="1" min="1" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+      <div title="${esc(t('ma_width_tip'))}">${lab(t('ma_width'))}<input type="number" id="${rp}Width" step="1" min="3" max="60" value="24" style="border:1px solid var(--line);border-radius:7px;padding:7px;font:inherit;background:var(--input-bg);width:100%"></div>
+    </div>`;
+  box.appendChild(row);
+  maFertFill(rp, data ? (data.fert_name || '') : '');
+  maAppFill(rp, data ? (data.label || '') : '');
+  if(data){
+    document.getElementById(rp + 'Term').value = data.term || '';
+    document.getElementById(rp + 'Dose').value = data.avg_dose_kg_ha || '';
+    document.getElementById(rp + 'Strategy').value = data.strategy === 'wyrownawcza' ? 'wyrownawcza' : 'potencjal';
+    if(data.dose_min_kg_ha != null) document.getElementById(rp + 'DoseMin').value = data.dose_min_kg_ha;
+    if(data.dose_max_kg_ha != null) document.getElementById(rp + 'DoseMax').value = data.dose_max_kg_ha;
+    if(data.working_width_m != null) document.getElementById(rp + 'Width').value = data.working_width_m;
+  }
+}
+
+function maPlanCollect(prefix){
+  const out = [];
+  document.querySelectorAll(`#${prefix}FertPlan .ma-fert-row`).forEach(row => {
+    const rp = row.dataset.rp;
+    const dose = parseFloat(document.getElementById(rp + 'Dose').value);
+    if(!dose) return;
+    const mn = parseFloat(document.getElementById(rp + 'DoseMin').value);
+    const mx = parseFloat(document.getElementById(rp + 'DoseMax').value);
+    const ww = parseFloat(document.getElementById(rp + 'Width').value);
+    out.push({working_width_m: (ww >= 3 && ww <= 60) ? ww : 24,
+              label: maAppVal(rp),
+              term: document.getElementById(rp + 'Term').value.trim() || null,
+              fert_name: maFertVal(rp), avg_dose_kg_ha: dose,
+              strategy: document.getElementById(rp + 'Strategy').value, rounding_kg: 5,
+              dose_min_kg_ha: isNaN(mn) ? null : mn, dose_max_kg_ha: isNaN(mx) ? null : mx});
+  });
+  return out;
+}
+
+function maPlanFill(prefix, plan){
+  const box = document.getElementById(prefix + 'FertPlan');
+  if(!box) return;
+  box.innerHTML = '';
+  (plan && plan.length ? plan : [null]).forEach(f => maPlanAddRow(prefix, f));
 }
 
 async function maCreate(){
@@ -4100,7 +4347,7 @@ async function maCreate(){
     label: document.getElementById('maLabel').value.trim() || null,
     parcel_id: document.getElementById('maPid').value.trim() || null,
     geometry_wkt: document.getElementById('maWkt').value.trim() || null,
-    years, fertilizer: maFertParams('ma')};
+    years, fertilizers: (pl => pl.length ? pl : null)(maPlanCollect('ma'))};
   btn.disabled = true; btn.textContent = tf('ma_running', {n: years.length});
   try{
     const r = await fetch('/api/yield/analysis', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
@@ -4126,18 +4373,19 @@ async function loadMaList(){
   try{
     const r = await fetch('/api/yield/analysis');
     const list = await r.json();
+    ycAnalyses = list; ycRender();
     if(!list.length){ el.innerHTML = `<p class="empty-hint">${esc(t('ma_none'))}</p>`; return false; }
     running = list.some(a => a.status === 'running' || a.status === 'pending');
     el.innerHTML = `<table style="width:100%;font-size:12px;border-collapse:collapse">
       <tr style="color:var(--muted)"><th style="text-align:left">${esc(t('y_label'))}</th><th>${esc(t('ma_years_col'))}</th>
-        <th>CV</th><th></th></tr>
+        <th title="${esc(t('y_cv_tip'))}">${esc(t('y_cv'))}</th><th></th></tr>
       ${list.map(a => {
         const ys = (a.years || []).map(y => y.year);
         const span = ys.length ? Math.min(...ys) + '–' + Math.max(...ys) : '—';
         const ok = a.stats ? ` (${a.stats.years_ok}/${(a.years || []).length})` : '';
         let act;
         if(a.status === 'done'){
-          act = `<button class="secondary" style="font-size:11px;padding:2px 8px" type="button" onclick="maShow(${a.id})">${esc(t('ma_show'))}</button>`;
+          act = `<button class="ma-show${maOpenId === a.id ? ' on' : ''}" type="button" onclick="maShow(${a.id})">${esc(t('ma_show'))}</button>`;
         } else if(a.status === 'error'){
           act = `<span class="hint" title="${esc(a.error || '')}">⚠ ${esc(t('ma_failed'))}</span>`;
         } else {
@@ -4146,12 +4394,151 @@ async function loadMaList(){
         return `<tr style="border-top:1px solid #EEF1EA">
         <td style="padding:4px 0">${esc(a.label || a.parcel_id || ('#' + a.id))}</td>
         <td style="text-align:center">${esc(span + ok)}</td>
-        <td style="text-align:center">${a.stats ? a.stats.cv_pct + '%' : '…'}</td>
+        <td style="text-align:center" title="${esc(t('y_cv_tip'))}">${a.stats ? a.stats.cv_pct + '%' : '…'}</td>
         <td style="text-align:right;white-space:nowrap">${act}
-          <button class="secondary" style="font-size:11px;padding:2px 6px" type="button" onclick="maDelete(${a.id})">✕</button></td>
+          <button class="ma-del" type="button" onclick="maDelete(${a.id})" title="${esc(t('y_confirm_del'))}">✕</button></td>
       </tr>`;}).join('')}</table>`;
   }catch(e){ el.innerHTML = `<p class="empty-hint">${esc(t('cs_error'))}: ${esc(e.message)}</p>`; }
   return running;
+}
+
+/* === Kandydaci do analizy plonów ===
+ * Pola wczytane już w aplikacji (moduł wodny: import GeoJSON/CSV, mapa; monitoring
+ * poplonów: działki TERYT) pokazują się w zakładce jako kandydaci — bez ponownego
+ * wpisywania numeru czy obrysu. Kliknięcie wypełnia formularz (nazwa, działka, obrys,
+ * uprawa bieżącego sezonu); plony trzeba wpisać, bo analiza bez nich nie ruszy.
+ * Status „ma analizę” — po numerze działki albo nazwie (parcel_id / label). */
+let ycFields = null, ycAnalyses = null, ycMaps = null, ycShowDone = false, ycPicked = null, ycError = null;
+const YC_CROPS = {cotton:'bawełna', bawelna:'bawełna', 'bawełna':'bawełna', paxta:'bawełna',
+  wheat:'pszenica', pszenica:'pszenica', bugdoy:'pszenica', maize:'kukurydza', corn:'kukurydza', kukurydza:'kukurydza',
+  barley:'jęczmień', jeczmien:'jęczmień', 'jęczmień':'jęczmień', triticale:'pszenżyto', 'pszenżyto':'pszenżyto',
+  rye:'żyto', 'żyto':'żyto', rapeseed:'rzepak', rzepak:'rzepak', soybean:'soja', soja:'soja',
+  'sugar beet':'burak cukrowy', 'burak cukrowy':'burak cukrowy', burak:'burak cukrowy', potato:'ziemniak', ziemniak:'ziemniak', ziemniaki:'ziemniak',
+  onion:'cebula', cebula:'cebula', tomato:'pomidor', pomidor:'pomidor', pomidory:'pomidor'};
+function ycKey(v){ return String(v || '').toLowerCase().replace(/\s+/g, ''); }
+function ycCrop(v){ return YC_CROPS[String(v || '').toLowerCase().trim()] || ''; }
+function ycIsTeryt(v){ const parts = String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+  return parts.length > 0 && parts.every(x => /^\d{6}_\d\.\d{4}\.\S+$/.test(x)); }
+
+async function ycLoadFields(){
+  try{
+    const [wr, mr] = await Promise.all([fetch('/api/water/field/list'), fetch('/api/monitor/list')]);
+    if(!wr.ok || !mr.ok) throw new Error(String(wr.ok ? mr.status : wr.status));
+    const water = await wr.json(), cover = await mr.json();
+    const byKey = new Map();
+    const add = (name, wkt, crop, src) => {
+      name = String(name || '').trim(); if(!name) return;
+      const k = ycKey(name), prev = byKey.get(k);
+      if(prev){
+        if(!prev.wkt && wkt) prev.wkt = wkt;
+        if(!prev.crop && crop) prev.crop = crop;
+        if(!prev.src.includes(src)) prev.src.push(src);
+        return;
+      }
+      byKey.set(k, {key: k, name, pid: ycIsTeryt(name) ? name : '', wkt: wkt || '', crop: crop || '', src: [src]});
+    };
+    water.forEach(f => add(f.parcel_id || ('#' + f.id), f.geometry_wkt, ycCrop(f.crop_type), 'water'));
+    cover.forEach(p => add(p.parcel_id, '', '', 'cover'));
+    ycFields = [...byKey.values()]; ycError = null;
+  }catch(e){ ycError = e.message; if(!ycFields) ycFields = []; }
+  ycRender();
+}
+
+function ycStatus(c){
+  const hit = x => ycKey(x.parcel_id) === c.key || ycKey(x.label) === c.key;
+  const multi = (ycAnalyses || []).filter(a => a.status !== 'error' && hit(a)).length;
+  const years = [...new Set((ycMaps || []).filter(m => m.status === 'done' && hit(m)).map(m => m.season_year))].sort();
+  return {multi, years, any: multi > 0 || years.length > 0};
+}
+
+function ycRender(){
+  const el = document.getElementById('ycList'); if(!el) return;
+  if(ycFields === null){ el.innerHTML = `<p class="empty-hint">${esc(t('yc_loading'))}</p>`; return; }
+  if(!ycFields.length){
+    el.innerHTML = `<p class="empty-hint">${esc(ycError ? t('yc_err') + ' (' + ycError + ')' : t('yc_none'))}</p>`; return;
+  }
+  const byName = (a, b) => a.c.name.localeCompare(b.c.name, undefined, {numeric: true});
+  const rows = ycFields.map((c, i) => ({c, i, s: ycStatus(c)}));
+  const todo = rows.filter(r => !r.s.any).sort(byName), done = rows.filter(r => r.s.any).sort(byName);
+  const shown = ycShowDone ? todo.concat(done) : todo;
+  const tr = r => {
+    const c = r.c, s = r.s, st = [];
+    if(s.multi) st.push(t('yc_multi'));
+    if(s.years.length) st.push(tf('yc_maps', {y: s.years.join(', ')}));
+    return `<tr${ycPicked === c.key ? ' class="on"' : ''}>
+      <td class="mono" style="overflow-wrap:anywhere">${esc(c.name)}</td>
+      <td>${c.src.map(x => `<span class="yc-src">${esc(t('yc_src_' + x))}</span>`).join('')}</td>
+      <td>${esc(c.crop || '—')}</td>
+      <td class="${s.any ? 'yc-done' : 'yc-todo'}">${esc(s.any ? st.join(' · ') : t('yc_todo'))}</td>
+      <td class="yc-act"><button class="ma-show" type="button" onclick="ycPick(${r.i},'multi')">${esc(t('yc_btn_multi'))}</button><button class="secondary" type="button" style="font-size:12px;padding:5px 10px" onclick="ycPick(${r.i},'single')">${esc(t('yc_btn_single'))}</button></td>
+    </tr>`;
+  };
+  let html = `<p class="hint" style="margin-bottom:6px">${esc(tf('yc_count', {n: todo.length, m: rows.length}))}</p>`;
+  html += shown.length
+    ? `<table class="yc-tbl"><tr><th>${esc(t('yc_col_field'))}</th><th>${esc(t('yc_col_src'))}</th><th>${esc(t('y_crop'))}</th><th>${esc(t('yc_col_status'))}</th><th></th></tr>${shown.map(tr).join('')}</table>`
+    : `<p class="empty-hint">${esc(t('yc_all_done'))}</p>`;
+  if(done.length) html += `<button class="secondary" type="button" style="font-size:12px;margin-top:8px" onclick="ycShowDone=!ycShowDone;ycRender()">${esc(ycShowDone ? t('yc_hide_done') : tf('yc_show_done', {n: done.length}))}</button>`;
+  el.innerHTML = html;
+}
+
+function ycPick(i, mode){
+  const c = (ycFields || [])[i]; if(!c) return;
+  ycPicked = c.key;
+  const msg = document.getElementById('ycMsg');
+  if(mode === 'multi'){
+    maEnsureYears();
+    document.getElementById('maLabel').value = c.name;
+    document.getElementById('maPid').value = c.pid;
+    document.getElementById('maWkt').value = c.wkt;
+    const rows = document.querySelectorAll('#maYears .ma-year-row');
+    rows.forEach(r => { r.querySelector('.ma-yield').value = ''; });
+    const last = rows[rows.length - 1];
+    if(c.crop && last){ const sel = last.querySelector('.ma-crop'); if([...sel.options].some(o => o.value === c.crop)) sel.value = c.crop; }
+    msg.textContent = tf('yc_filled_multi', {f: c.name});
+    const card = document.getElementById('maLabel').closest('.card');
+    if(card) card.scrollIntoView({behavior: 'smooth', block: 'start'});
+    const first = document.querySelector('#maYears .ma-yield'); if(first) first.focus({preventScroll: true});
+  } else {
+    document.getElementById('yLabel').value = c.name;
+    document.getElementById('yPid').value = c.pid;
+    document.getElementById('yWkt').value = c.wkt;
+    const sel = document.getElementById('yCrop');
+    if(c.crop && [...sel.options].some(o => o.value === c.crop)){ sel.value = c.crop; yieldFillWindow(); }
+    document.getElementById('yYield').value = '';
+    msg.textContent = tf('yc_filled_single', {f: c.name});
+    const card = document.getElementById('yLabel').closest('.card');
+    if(card) card.scrollIntoView({behavior: 'smooth', block: 'start'});
+    document.getElementById('yYield').focus({preventScroll: true});
+  }
+  ycRender();
+}
+
+let maOverlay = null;
+async function maMixedCheck(id, btn){
+  btn.disabled = true; btn.textContent = t('ma_mixed_checking');
+  try{
+    const r = await fetch(`/api/yield/analysis/${id}/mixed_check`, {method:'POST'});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || r.status);
+    await maShow(id);
+  }catch(e){ alert(t('err_unknown') + trServer(e.message)); btn.disabled = false; btn.textContent = t('ma_mixed_retry'); }
+}
+async function maSplit(id, btn){
+  if(!confirm(t('ma_split_confirm'))) return;
+  btn.disabled = true;
+  try{
+    const r = await fetch(`/api/yield/analysis/${id}/split`, {method:'POST'});
+    const d = await r.json();
+    if(!r.ok) throw new Error(d.detail || r.status);
+    await loadMaList(); maStartPoll();
+    alert(tf('ma_split_started', {ha: d.area_ha}));
+  }catch(e){ alert(t('err_unknown') + trServer(e.message)); btn.disabled = false; }
+}
+// podgląd na mapie: średnia z lat albo mapa względna jednego roku (te same strefy jako obrysy)
+function maViewYear(id, year, btn){
+  if(!maOverlay) return;
+  maOverlay.setUrl(`/api/yield/analysis/${id}/file/${year ? 'rok_' + year : 'nakladka'}.png`);
+  document.querySelectorAll('#maYearView button').forEach(b => b.classList.toggle('on', b === btn));
 }
 
 async function maShow(id){
@@ -4162,8 +4549,11 @@ async function maShow(id){
   const s = a.stats, b = s.bounds;
   yieldLayer.clearLayers();
   const bounds = [[b[1], b[0]], [b[3], b[2]]];
-  L.imageOverlay(`/api/yield/analysis/${id}/file/nakladka.png`, bounds, {opacity:0.85}).addTo(yieldLayer);
-  if(a.zones_geojson) L.geoJSON(a.zones_geojson, {style: f => ({color:'#222', weight:0.6, fillOpacity:0, opacity:0.5}),
+  maOverlay = L.imageOverlay(`/api/yield/analysis/${id}/file/nakladka.png`, bounds, {opacity:0.85}).addTo(yieldLayer);
+  if(a.mixed_geojson) L.geoJSON(a.mixed_geojson, {style: {color:'#C2185B', weight:2, dashArray:'6 4', fillColor:'#C2185B', fillOpacity:0.12},
+    onEachFeature: (f, l) => l.bindTooltip(t('ma_mixed_tip'))}).addTo(yieldLayer);
+  const zv = a.zones_view_geojson || a.zones_geojson;
+  if(zv) L.geoJSON(zv, {style: f => ({color:'#222', weight:0.6, fillOpacity:0, opacity:0.5}),
     onEachFeature: (f, l) => l.bindTooltip(f.properties.label)}).addTo(yieldLayer);
   const polys = parseWktPolygons(a.geometry_wkt);
   if(polys.length) L.polygon(polys, {color:'#fff', weight:2, fill:false}).addTo(yieldLayer);
@@ -4171,22 +4561,69 @@ async function maShow(id){
   document.getElementById('yMapTitle').textContent = `${t('ma_h')}: ${a.label || a.parcel_id || ('#' + id)}`;
   document.getElementById('yieldMap').scrollIntoView({behavior:'smooth', block:'center'});
 
-  const fert = s.fertilizer, dose = {};
-  if(fert) fert.zones.forEach(z => dose[z.zone] = z);
-  const zrows = s.zones.filter(z => z.area_ha).map(z => `<tr>
-      <td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${z.color};vertical-align:middle"></span> ${esc(z.label)}</td>
+  const ferts = s.fertilizers || (s.fertilizer ? [s.fertilizer] : []);
+  const zones = s.zones.filter(z => z.area_ha);
+  const sw = c => `<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${c};vertical-align:middle"></span>`;
+  const zrows = zones.map(z => `<tr style="border-top:1px solid #EEF1EA">
+      <td>${sw(z.color)} ${esc(z.label)}</td>
       <td style="text-align:center">${z.area_ha} ha</td><td style="text-align:center">${z.share_pct}%</td>
       <td style="text-align:center">${z.mean_rel_pct != null ? z.mean_rel_pct + '%' : '—'}</td>
       <td style="text-align:center">${z.interyear_cv_pct != null ? z.interyear_cv_pct + '%' : '—'}</td>
-      ${fert ? `<td style="text-align:center;font-weight:600">${dose[z.zone] ? dose[z.zone].dose_kg_ha + ' kg/ha' : '—'}</td>
-      <td style="text-align:center">${dose[z.zone] ? Math.round(dose[z.zone].dose_total_kg) + ' kg' : '—'}</td>` : ''}
     </tr>`).join('');
 
-  const yrsLine = s.years.map(y => y.status === 'ok'
-      ? `${y.year} ${esc(y.crop)} ${y.yield_t_ha} t/ha`
-      : `<s title="${esc(y.error || '')}">${y.year} ${esc(y.crop)}</s> (${esc(t('ma_skipped'))})`).join(' · ');
+  let doseHtml = '';
+  if(ferts.length){
+    const fname = f => f.label || f.fert_name || (t('ma_app_label') + ' ' + (f.idx || ''));
+    const head = ferts.map(f => `<th style="padding:2px 4px" title="${esc(f.fert_name || '')}">${f.idx ? f.idx + '. ' : ''}${esc(fname(f))}${f.term ? `<br><span style="font-weight:400">${esc(f.term)}</span>` : ''}${f.label && f.fert_name ? `<br><span style="font-weight:400">${esc(f.fert_name)}</span>` : ''}</th>`).join('');
+    const rows = zones.map(z => {
+      const cells = ferts.map(f => {
+        const d = (f.zones || []).find(x => x.zone === z.zone);
+        return `<td style="text-align:center;font-weight:600">${d ? d.dose_kg_ha : '—'}</td>`;
+      }).join('');
+      return `<tr style="border-top:1px solid #EEF1EA"><td>${sw(z.color)} ${esc(z.label)}</td>${cells}</tr>`;
+    }).join('');
+    const totals = ferts.map(f => `<td style="text-align:center;font-weight:700">${Math.round(f.field_total_kg != null ? f.field_total_kg : f.total_kg)}</td>`).join('');
+    const ef = ferts.find(f => f.edge_dose_kg_ha != null);
+    const edgeRow = ef ? `<tr style="border-top:1px solid #EEF1EA"><td>${sw('#bdbdbd')} ${esc(tf('ma_edge_row', {ha: ef.edge_area_ha}))}</td>
+      ${ferts.map(f => `<td style="text-align:center">${f.edge_dose_kg_ha != null ? f.edge_dose_kg_ha : '—'}</td>`).join('')}</tr>` : '';
+    doseHtml = `<div style="margin-top:10px;font-weight:600">${esc(t('ma_doses_h'))}</div>
+      <table style="width:100%;font-size:12px;border-collapse:collapse;margin-top:4px">
+        <tr style="color:var(--muted)"><th style="text-align:left">${esc(t('y_zone'))}</th>${head}</tr>
+        ${rows}
+        ${edgeRow}
+        <tr style="border-top:2px solid #DDD"><td style="font-weight:700">${esc(t('ma_total'))} [kg]</td>${totals}</tr>
+      </table>
+      <div class="hint" style="margin-top:4px">${ferts.map(f => `${f.idx ? f.idx + '. ' : ''}${esc(fname(f))} ${esc(tf('ma_fert_summary', {eff: f.effective_avg_kg_ha, tot: Math.round(f.field_total_kg != null ? f.field_total_kg : f.total_kg), ha: f.field_total_kg != null ? Math.round((f.area_ha + (f.edge_area_ha || 0)) * 100) / 100 : f.area_ha}))}${f.working_width_m ? ' ' + esc(tf('ma_machine_info', {w: f.working_width_m, n: f.n_polygons})) : ''}${(f.merged_zones || []).length ? ' ' + esc(tf('ma_merged', {z: f.merged_zones.map(k => (zones.find(z => z.zone === k) || {label: k}).label).join(', ')})) : ''}`).join('<br>')}</div>
+      ${ef ? `<div class="hint">${esc(t('ma_edge_hint'))}</div>` : ''}`;
+    const nu = s.nutrients;
+    if(nu && nu.zones && nu.zones.length){
+      doseHtml += `<div style="margin-top:10px;font-weight:600">${esc(t('ma_nutr_h'))}</div>
+        <table style="width:100%;font-size:12px;border-collapse:collapse;margin-top:4px">
+        <tr style="color:var(--muted)"><th style="text-align:left">${esc(t('y_zone'))}</th><th>N</th><th>P₂O₅</th><th>K₂O</th></tr>
+        ${nu.zones.map(z => `<tr style="border-top:1px solid #EEF1EA"><td>${sw(z.color)} ${esc(z.label)}</td>
+          <td style="text-align:center">${z.n}</td><td style="text-align:center">${z.p2o5}</td><td style="text-align:center">${z.k2o}</td></tr>`).join('')}
+        <tr style="border-top:2px solid #DDD;font-weight:700"><td>${esc(t('ma_nutr_avg'))}</td>
+          <td style="text-align:center">${nu.field_avg.n}</td><td style="text-align:center">${nu.field_avg.p2o5}</td><td style="text-align:center">${nu.field_avg.k2o}</td></tr>
+        </table>
+        ${nu.apps_skipped && nu.apps_skipped.length ? `<div class="hint" style="margin-top:4px">${esc(tf('ma_nutr_skipped', {nr: nu.apps_skipped.join(', ')}))}</div>` : ''}`;
+    }
+  }
 
-  const fp = a.fertilizer_params || {};
+  const fileChip = (href, cls, title, sub) =>
+    `<a class="ma-file${cls ? ' ' + cls : ''}" target="_blank" rel="noopener" href="${href}"><span>${esc(title)}</span><small>${esc(sub)}</small></a>`;
+  const doseCards = ferts.map(f => {
+    const base = `/api/yield/analysis/${id}/file/`;
+    const shp = f.idx ? `dawki_${f.idx}_shp.zip` : 'dawki_shp.zip';
+    const gj = f.idx ? `dawki_${f.idx}.geojson` : 'dawki.geojson';
+    return `<div class="ma-dosefile">
+      <div class="ma-dosefile-name">${f.idx ? f.idx + '. ' : ''}${esc(f.label || f.fert_name || t('ma_app_label'))}${f.label && f.fert_name ? `<small>${esc(f.fert_name)}</small>` : ''}</div>
+      <a class="ma-file shp sm" target="_blank" rel="noopener" href="${base}${shp}">SHP</a>
+      <a class="ma-file sm" target="_blank" rel="noopener" href="${base}${gj}">GeoJSON</a>
+    </div>`;
+  }).join('');
+
+  const fps = a.fertilizer_params;
+  const plan = Array.isArray(fps) ? fps : (fps ? [fps] : []);
   const soil = a.soil;
   let soilHtml = '';
   if(soil && soil.zone_summary && soil.zone_summary.length){
@@ -4199,57 +4636,74 @@ async function maShow(id){
         <td style="text-align:center">${zz.humus != null ? zz.humus : '—'}</td></tr>`).join('')}</table>`;
   }
 
+  const VC = {vra:['#2E7D32','#E8F5E9'], uniform:['#546E7A','#ECEFF1'], investigate:['#E65100','#FFF3E0'],
+              split:['#C2185B','#FCE4EC'], unknown:['#616161','#F5F5F5']};
+  const su = s.suitability, sv = su && VC[su.verdict] ? su.verdict : 'unknown';
+  const suitHtml = su ? `<div style="margin-top:8px;padding:8px 10px;border-radius:8px;background:${VC[sv][1]};border-left:4px solid ${VC[sv][0]}">
+      <div style="font-weight:700;color:${VC[sv][0]}">${esc(t('ma_v_' + sv))}${su.strength === 'strong' ? ' · ' + esc(t('ma_v_strong')) : ''}</div>
+      <div style="font-size:12px;margin-top:2px">${esc(t('ma_vd_' + sv))}</div>
+      ${su.contrast_cv_pct != null ? `<div class="hint" style="margin-top:3px">${esc(tf('ma_v_nums', {c: su.contrast_cv_pct, r: su.consistency_r}))}</div>` : ''}
+    </div>` : '';
+  const mx = s.mixed_crops;
+  const mixedHtml = (mx && mx.area_ha)
+    ? `<div style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#FCE4EC;border-left:4px solid #C2185B;font-size:12px">
+        ⚠ ${esc(tf('ma_mixed_found', {ha: mx.area_ha, pct: mx.share_pct, yrs: (mx.years || []).join(', ') || '—'}))}
+        <div style="margin-top:6px"><button class="secondary" type="button" style="font-size:12px" onclick="maSplit(${id}, this)">${esc(t('ma_split_btn'))}</button></div></div>`
+    : (mx && !mx.error ? `<div class="hint" style="margin-top:4px">✓ ${esc(t('ma_mixed_ok'))}</div>`
+      : `<div style="margin-top:6px"><button class="secondary" type="button" style="font-size:11px" onclick="maMixedCheck(${id}, this)">${esc(t(mx && mx.error ? 'ma_mixed_retry' : 'ma_mixed_check'))}</button></div>`);
   document.getElementById('maDetail').innerHTML = `
     <div style="font-weight:600">${esc(a.label || a.parcel_id || ('#' + id))}</div>
-    <div class="hint" style="margin:2px 0 6px">${yrsLine}</div>
+    <div class="hint" style="margin:2px 0 6px">${s.years.map(y => y.status === 'ok'
+      ? `${y.year} ${esc(y.crop)} ${y.yield_t_ha} t/ha`
+      : `<s title="${esc(y.error || '')}">${y.year} ${esc(y.crop)}</s> (${esc(t('ma_skipped'))})`).join(' · ')}</div>
     <div>${esc(tf('ma_summary', {ok: s.years_ok, n: s.years.length, cv: s.cv_pct,
       stab: s.stable_share_pct != null ? s.stable_share_pct : '—',
       ha: s.field_area_ha != null ? s.field_area_ha : s.area_ha}))}</div>
+    <div style="margin-top:8px;font-size:12px;font-weight:600">${esc(t('ma_view_h'))}</div>
+    <div class="ma-yrview" id="maYearView">
+      <button type="button" class="on" onclick="maViewYear(${id}, null, this)">${esc(t('ma_view_avg'))}</button>
+      ${s.years.filter(y => y.status === 'ok').map(y => `<button type="button" onclick="maViewYear(${id}, ${y.year}, this)" title="${esc(y.crop)}${y.yield_t_ha ? ', ' + y.yield_t_ha + ' t/ha' : ''}">${y.year} · ${esc(y.crop)}</button>`).join('')}
+    </div>
+    <div class="hint">${esc(t('ma_view_hint'))}</div>
+    ${suitHtml}${mixedHtml}
     ${s.high_variability ? `<div style="margin-top:6px;padding:6px 8px;background:var(--amber-light);border-radius:6px">⚠ ${esc(t('y_high_cv'))}</div>` : ''}
     <table style="width:100%;font-size:12px;border-collapse:collapse;margin-top:6px">
       <tr style="color:var(--muted)"><th style="text-align:left">${esc(t('y_zone'))}</th><th>${esc(t('y_area'))}</th><th>${esc(t('y_share'))}</th>
-        <th>${esc(t('ma_rel'))}</th><th>${esc(t('ma_stab'))}</th>${fert ? `<th>${esc(t('ma_dose_col'))}</th><th>${esc(t('ma_total'))}</th>` : ''}</tr>${zrows}</table>
-    ${fert ? `<div class="hint" style="margin-top:4px">${esc(fert.fert_name || '')} ${esc(tf('ma_fert_summary', {eff: fert.effective_avg_kg_ha, tot: Math.round(fert.total_kg), ha: fert.area_ha}))}</div>` : ''}
+        <th>${esc(t('ma_rel'))}</th><th title="${esc(t('ma_stab_tip'))}">${esc(t('ma_stab'))}</th></tr>${zrows}</table>
+    ${doseHtml}
+    ${s.fertilizer_errors && s.fertilizer_errors.length ? `<div style="margin-top:6px;padding:6px 8px;background:var(--amber-light);border-radius:6px">⚠ ${s.fertilizer_errors.map(esc).join('<br>⚠ ')}</div>` : ''}
     ${soil && soil.warnings && soil.warnings.length ? `<div class="hint" style="margin-top:4px">⚠ ${soil.warnings.map(esc).join('; ')}</div>` : ''}
     ${soilHtml}
-    <div style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px;align-items:end">
-      <div><label style="font-size:11.5px;color:var(--muted)">${esc(t('ma_fert_name'))}</label>
-        <input type="text" id="mdFertName" value="${esc(fp.fert_name || '')}" style="${MA_INP}"></div>
-      <div><label style="font-size:11.5px;color:var(--muted)">${esc(t('ma_dose'))}</label>
-        <input type="number" id="mdDose" step="1" min="1" value="${fp.avg_dose_kg_ha || ''}" style="${MA_INP}"></div>
-      <div><label style="font-size:11.5px;color:var(--muted)">${esc(t('ma_strategy'))}</label>
-        <select id="mdStrategy" style="${MA_INP}">
-          <option value="potencjal" ${fp.strategy !== 'wyrownawcza' ? 'selected' : ''}>${esc(t('ma_strat_pot'))}</option>
-          <option value="wyrownawcza" ${fp.strategy === 'wyrownawcza' ? 'selected' : ''}>${esc(t('ma_strat_wyr'))}</option>
-        </select></div>
-      <div><label style="font-size:11.5px;color:var(--muted)">${esc(t('ma_dose_min'))}</label>
-        <input type="number" id="mdDoseMin" step="1" min="0" value="${fp.dose_min_kg_ha != null ? fp.dose_min_kg_ha : ''}" style="${MA_INP}"></div>
-      <div><label style="font-size:11.5px;color:var(--muted)">${esc(t('ma_dose_max'))}</label>
-        <input type="number" id="mdDoseMax" step="1" min="1" value="${fp.dose_max_kg_ha != null ? fp.dose_max_kg_ha : ''}" style="${MA_INP}"></div>
-      <button class="secondary" type="button" style="font-size:12px" onclick="maApplyFert(${id})">${esc(t('ma_apply_fert'))}</button>
+    <div style="margin-top:12px;font-weight:600">${esc(t('ma_fert_h'))}</div>
+    <div id="mdFertPlan" style="margin-top:6px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="secondary" type="button" style="font-size:12px" onclick="maPlanAddRow('md')">${esc(t('ma_add_fert'))}</button>
+      <button class="secondary" type="button" style="font-size:12px;font-weight:600" onclick="maApplyFert(${id})">${esc(t('ma_apply_fert'))}</button>
     </div>
-    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
-      <a class="secondary" style="font-size:12px" href="/api/yield/analysis/${id}/report.pdf">⬇ ${esc(t('ma_pdf'))}</a>
-      ${fert ? `<a class="secondary" style="font-size:12px" href="/api/yield/analysis/${id}/file/dawki_shp.zip">⬇ ${esc(t('ma_shp'))}</a>
-      <a class="secondary" style="font-size:12px" href="/api/yield/analysis/${id}/file/dawki.geojson">⬇ ${esc(t('ma_dawki_geojson'))}</a>` : ''}
-      <a class="secondary" style="font-size:12px" href="/api/yield/analysis/${id}/file/strefy.geojson">⬇ ${esc(t('y_zones_geojson'))}</a>
-      <a class="secondary" style="font-size:12px" href="/api/yield/analysis/${id}/file/rel_sredni.tif">⬇ GeoTIFF</a>
-      <button class="secondary" type="button" style="font-size:12px" onclick="maSoilPick(${id})">📄 ${esc(t('ma_soil'))}</button>
+    <div class="ma-files">
+      <div class="ma-files-h">${esc(t('ma_files'))}</div>
+      <div class="ma-filebar">
+        ${ferts.length && ferts[0].idx ? fileChip(`/api/yield/analysis/${id}/pakiet.zip`, 'pdf', t('ma_file_pack'), 'ZIP') : ''}
+        ${fileChip(`/api/yield/analysis/${id}/report.pdf`, 'pdf', t('ma_file_pdf'), 'PDF')}
+        <button class="ma-file" type="button" onclick="maSoilPick(${id})"><span>${esc(t('ma_file_soil'))}</span><small>CSV</small></button>
+      </div>
+      ${doseCards ? `<div class="ma-dosegrid">${doseCards}</div>` : ''}
+      <div class="ma-files-extra">${esc(t('ma_gis'))}
+        <a target="_blank" rel="noopener" href="/api/yield/analysis/${id}/file/strefy.geojson">${esc(t('ma_gis_zones'))}</a>
+        <a target="_blank" rel="noopener" href="/api/yield/analysis/${id}/file/rel_sredni.tif">${esc(t('ma_gis_tif'))}</a>
+      </div>
     </div>`;
+  maPlanFill('md', plan);
 }
 
 async function maApplyFert(id){
-  const g = x => document.getElementById(x);
-  const dose = parseFloat(g('mdDose').value);
-  if(!dose) return;
-  const mn = parseFloat(g('mdDoseMin').value), mx = parseFloat(g('mdDoseMax').value);
-  const body = {fert_name: g('mdFertName').value.trim() || null, avg_dose_kg_ha: dose,
-                strategy: g('mdStrategy').value, rounding_kg: 5,
-                dose_min_kg_ha: isNaN(mn) ? null : mn, dose_max_kg_ha: isNaN(mx) ? null : mx};
+  const plan = maPlanCollect('md');
+  if(!plan.length){ alert(t('ma_err_plan')); return; }
   const r = await fetch(`/api/yield/analysis/${id}/fertilizer`, {method:'POST',
-    headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    headers:{'Content-Type':'application/json'}, body: JSON.stringify({fertilizers: plan})});
   const d = await r.json();
   if(!r.ok){ alert(trServer(Array.isArray(d.detail) ? (d.detail[0]?.msg || '') : (d.detail || ''))); return; }
+  if(d.errors && d.errors.length) alert('⚠ ' + d.errors.join('\n⚠ '));
   maShow(id);
 }
 
@@ -6825,28 +7279,48 @@ const TRANSLATIONS = {
     y_yield: 'Plon zgłoszony przez rolnika [t/ha]', y_btn: 'Policz mapę stref', y_running: 'Liczę mapę (Sentinel-2)...',
     y_err_yield: 'Podaj plon w t/ha.', y_map_h: 'Mapa stref', y_list_h: 'Zapisane mapy', y_none: 'Brak map — policz pierwszą.',
     y_period: 'okres', y_reported: 'plon zgłoszony', y_show: 'Pokaż', y_failed: 'błąd', y_confirm_del: 'Usunąć tę mapę?',
-    y_summary: 'Plon zgłoszony {rep} t/ha (średnia mapy {mean}) · 10–90% pola: {p10}–{p90} t/ha · zmienność (CV) {cv}% · scen na piksel: {sc} · {ha} ha',
+    y_summary: 'Plon zgłoszony {rep} t/ha (średnia mapy {mean}) · 10–90% pola: {p10}–{p90} t/ha · rozrzut w polu {cv}% · scen na piksel: {sc} · {ha} ha',
+    y_cv: 'Rozrzut w polu', y_cv_tip: 'Jak bardzo plon w poszczególnych miejscach odbiega od średniej całego pola. Nisko = pole wyrównane. Powyżej 30% różnice są już duże.',
     y_zone: 'Strefa (względem średniej)', y_area: 'Powierzchnia', y_share: 'Udział', y_mean: 'Plon w strefie', y_zones_geojson: 'Strefy (GeoJSON)',
     y_caveat: 'MVI zwalidowano na kukurydzy i soi w USA (Landsat). Dla polskich upraw traktuj mapę jako względną (gdzie w polu lepiej / gorzej) do czasu porównania z mapą plonu z kombajnu.',
     ma_h: 'Strefy z wielolecia + nawożenie zmienną dawką',
     ma_intro: 'Podaj płodozmian i plony z kilku lat (np. 5) — dla każdego roku liczę względną mapę plonu w oknie sezonu danej uprawy, a strefy wyznaczam ze średniej wszystkich lat. Opcjonalnie podaj średnią dawkę nawozu — rozpiszę ją na strefy i przygotuję plik dla siewnika/rozsiewacza oraz raport PDF.',
+    ma_v_vra: 'Zmienna dawka ma sens', ma_v_uniform: 'Stała dawka wystarczy', ma_v_investigate: 'Najpierw zbadaj przyczynę zmienności', ma_v_split: 'Najpierw podziel pole', ma_v_unknown: 'Za mało danych do oceny', ma_v_strong: 'silne wskazanie',
+    ma_vd_vra: 'Słabsze i mocniejsze miejsca są wyraźne i co roku w podobnych częściach pola — dawki według stref powinny się zwrócić.', ma_vd_uniform: 'Różnice w polu są małe — zmienna dawka niewiele zmieni, wystarczy dawka stała.', ma_vd_investigate: 'Różnice są duże, ale słabe miejsca co roku leżą gdzie indziej — przed zmienną dawką sprawdź przyczynę (gleba, zabiegi, pogoda).', ma_vd_split: 'W obrysie jest część z innym płodozmianem — wychodzi jako fałszywa słaba strefa. Policz ją osobno.', ma_vd_unknown: 'Potrzeba co najmniej 2 lat z poprawną mapą.',
+    ma_v_nums: 'Kontrast stref {c}% · spójność w czasie {r} (0–1)', ma_mixed_found: 'Na {ha} ha ({pct}% pola) przebieg wegetacji różni się od reszty pola (lata: {yrs}) — najpewniej inna uprawa, zaznaczona na mapie.', ma_mixed_tip: 'inna uprawa niż reszta pola', ma_mixed_ok: 'Sprawdzono: w obrysie jedna uprawa.', ma_mixed_check: 'Sprawdź, czy w obrysie nie ma różnych upraw', ma_mixed_retry: 'Ponów sprawdzenie różnych upraw', ma_mixed_checking: 'Sprawdzam…',
+    ma_split_btn: 'Policz bez tej części', ma_split_confirm: 'Utworzyć nową analizę tego pola bez części z inną uprawą (ten sam płodozmian i plan nawożenia)?', ma_split_started: 'Liczę nową analizę ({ha} ha) — pojawi się na liście.',
+    ma_view_h: 'Mapa na podglądzie', ma_view_avg: 'Średnia z lat', ma_view_hint: 'Kolor: plon względem średniej pola (70% czerwień – 130% zieleń). Obrysy: strefy z wielolecia.',
     ma_years_h: 'Płodozmian i plony', ma_add_year: '+ dodaj rok', ma_yield_col: 'Plon [t/ha]',
-    ma_fert_h: 'Nawożenie (opcjonalnie — można też ustawić po policzeniu)', ma_fert_name: 'Nawóz', ma_fert_name_ph: 'np. NPK 6-20-30',
+    ma_fert_h: 'Plan nawożenia (opcjonalnie — można też ustawić po policzeniu)', ma_fert_name: 'Nawóz', ma_fert_name_ph: 'np. NPK 6-20-30',
     ma_dose: 'Dawka średnia [kg/ha]', ma_strategy: 'Strategia',
     ma_strat_pot: 'pod potencjał (więcej w strefach mocnych)', ma_strat_wyr: 'wyrównawcza (więcej w strefach słabych)',
     ma_dose_min: 'Dawka min [kg/ha]', ma_dose_max: 'Dawka max [kg/ha]',
+    ma_width: 'Szer. robocza [m]', ma_width_tip: 'Szerokość robocza rozsiewacza/siewnika. Strefy w pliku SHP są do niej dopasowane: gładkie granice, bez wąskich wypustek i fragmentów, których maszyna i tak nie odwzoruje.',
+    ma_machine_info: 'Plik dla maszyny {w} m: {n} poligonów.', ma_merged: 'Strefy za małe dla maszyny, wchłonięte przez sąsiednie: {z}.',
     ma_btn: 'Policz strefy z wielolecia', ma_running: 'Liczę {n} lat (jedno zapytanie Sentinel-2 na rok)...',
     ma_err_years: 'Uzupełnij co najmniej 2 lata (rok, uprawa i plon).',
     ma_list_h: 'Zapisane analizy wieloletnie', ma_none: 'Brak analiz — policz pierwszą.',
-    ma_years_col: 'Lata', ma_show: 'Pokaż', ma_pdf: 'Raport PDF', ma_shp: 'Plik siewnika (SHP)',
+    ma_years_col: 'Lata', ma_show: 'Pokaż', ma_files: 'Pliki', ma_pdf: 'Raport PDF', ma_shp: 'Plik siewnika (SHP)',
     ma_soil: 'Wgraj próby glebowe (CSV)', ma_soil_ok: 'Wczytano {n} prób glebowych.',
     ma_running_badge: 'liczę…', ma_failed: 'błąd', ma_confirm_del: 'Usunąć tę analizę (razem z plikami)?',
-    ma_summary: 'Lata w analizie: {ok}/{n} · zmienność (CV) {cv}% · piksele stabilne między latami: {stab}% · {ha} ha',
-    ma_rel: 'Plon względny', ma_stab: 'CV międzyroczny', ma_dose_col: 'Dawka', ma_total: 'Razem', ma_humus: 'Próchnica',
+    ma_summary: 'Lata w analizie: {ok}/{n} · rozrzut plonu w polu {cv}% · miejsca stabilne z roku na rok: {stab}% · {ha} ha',
+    ma_rel: 'Plon względny', ma_stab: 'Zmiana rok do roku', ma_stab_tip: 'Czy ta strefa wygląda podobnie co sezon. Nisko = stabilna, dawka jest pewniejsza. Wysoko = strefa skacze między latami i dawka jest mniej pewna.', ma_dose_col: 'Dawka', ma_total: 'Razem', ma_humus: 'Próchnica',
     ma_apply_fert: 'Przelicz dawki', ma_fert_summary: '— średnia po zaokrągleniu {eff} kg/ha, łącznie {tot} kg na {ha} ha.',
     ma_soil_h: 'Próby glebowe — średnie per strefa (mg/100 g gleby)', ma_skipped: 'pominięty',
     ma_dawki_geojson: 'Dawki (GeoJSON)',
     ma_caveat: 'Dawki wyliczone z rozkładu potencjału plonowania — nie korygują automatycznie o zasobność gleby; tabela prób glebowych służy do ręcznej korekty przez agronoma. Plik SHP (WGS84, atrybut RATE w kg/ha) wgrywa się do terminala maszyny.',
+    ma_fert_none: '— wybierz nawóz —', ma_fert_other: 'inny — podaj skład N-P-K…',
+    ma_fg_npk: 'wieloskładnikowe (NPK)', ma_fg_n: 'azotowe', ma_fg_p: 'fosforowe', ma_fg_k: 'potasowe', ma_fg_ca: 'wapniowe i magnezowe',
+    ma_edge_row: 'pas brzegowy ({ha} ha)', ma_edge_hint: 'Pas brzegowy (10 m od granicy) i miejsca bez danych z połowy lat nie mają strefy — w pliku siewnika dostają dawkę średnią zabiegu, żeby plik pokrywał całe pole. Sumy kg są dla całego pola.',
+    ma_app_label: 'Zabieg', ma_app_label_ph: 'wpisz nazwę zabiegu', ma_app_none: '— wybierz zabieg —', ma_app_other: 'inny — wpisz własny…',
+    ma_app_presow: 'Przedsiewnie', ma_app_start: 'Startowe (z siewem)', ma_app_n1: 'N1 — ruszenie wegetacji', ma_app_n2: 'N2 — strzelanie w źdźbło', ma_app_n3: 'N3 — kłoszenie',
+    ma_app_top: 'Pogłównie', ma_app_foliar: 'Dolistnie', ma_app_autumn: 'Jesienne PK', ma_app_lime: 'Wapnowanie', ma_app_post: 'Po zbiorze',
+    ma_app_term: 'Termin', ma_app_term_ph: 'np. marzec / BBCH 30',
+    ma_bundle: 'Pakiet: raport + pliki siewnika (ZIP)', ma_file_pack: 'Pakiet', ma_file_pdf: 'Raport', ma_file_zones: 'Strefy', ma_file_tif: 'Mapa plonu', ma_file_soil: 'Próby glebowe',
+    ma_gis: 'Do programu mapowego:', ma_gis_zones: 'strefy (GeoJSON)', ma_gis_tif: 'mapa plonu (GeoTIFF)',
+    ma_nutr_h: 'Czyste składniki z całego planu [kg/ha]', ma_nutr_avg: 'średnio pole',
+    ma_nutr_skipped: 'Bez składu N/P/K w nazwie (nie wliczone): zabiegi nr {nr}.',
+    ma_add_fert: '+ dodaj zabieg', ma_doses_h: 'Dawki per strefa [kg/ha]', ma_err_plan: 'Podaj co najmniej jeden nawóz z dawką.',
     lang_btn:    '🌐 EN',
 
     // formularz pojedynczy
@@ -7079,28 +7553,48 @@ const TRANSLATIONS = {
     y_yield: 'Yield reported by the farmer [t/ha]', y_btn: 'Compute zone map', y_running: 'Computing map (Sentinel-2)...',
     y_err_yield: 'Enter the yield in t/ha.', y_map_h: 'Zone map', y_list_h: 'Saved maps', y_none: 'No maps yet — compute the first one.',
     y_period: 'period', y_reported: 'reported yield', y_show: 'Show', y_failed: 'error', y_confirm_del: 'Delete this map?',
-    y_summary: 'Reported yield {rep} t/ha (map mean {mean}) · 10–90% of field: {p10}–{p90} t/ha · variability (CV) {cv}% · scenes per pixel: {sc} · {ha} ha',
+    y_summary: 'Reported yield {rep} t/ha (map mean {mean}) · 10–90% of field: {p10}–{p90} t/ha · spread across the field {cv}% · scenes per pixel: {sc} · {ha} ha',
+    y_cv: 'Spread in field', y_cv_tip: 'How far the yield in different parts of the field sits from the field average. Low = an even field. Above 30% the differences are large.',
     y_zone: 'Zone (vs mean)', y_area: 'Area', y_share: 'Share', y_mean: 'Yield in zone', y_zones_geojson: 'Zones (GeoJSON)',
     y_caveat: 'MVI was validated on maize and soybean in the USA (Landsat). For other crops treat the map as relative (better / worse parts of the field) until compared with a combine yield map.',
     ma_h: 'Multi-year zones + variable-rate fertilization',
     ma_intro: 'Enter the rotation and yields from several years (e.g. 5) — for each year I compute a relative yield map in that crop\'s season window, and derive zones from the average of all years. Optionally enter the average fertilizer dose — I will split it across zones and prepare a spreader/seeder file and a PDF report.',
+    ma_v_vra: 'Variable rate makes sense', ma_v_uniform: 'A flat rate is enough', ma_v_investigate: 'First find the cause of variability', ma_v_split: 'Split the field first', ma_v_unknown: 'Not enough data to assess', ma_v_strong: 'strong case',
+    ma_vd_vra: 'Weaker and stronger areas are clear and sit in similar parts of the field every year — rates by zone should pay off.', ma_vd_uniform: 'Differences across the field are small — variable rate would change little; a flat rate is enough.', ma_vd_investigate: 'Differences are large, but weak areas move from year to year — check the cause (soil, operations, weather) before variable rate.', ma_vd_split: 'The outline contains a part with a different rotation — it shows up as a false weak zone. Analyse it separately.', ma_vd_unknown: 'At least 2 years with a valid map are needed.',
+    ma_v_nums: 'Zone contrast {c}% · consistency over time {r} (0–1)', ma_mixed_found: 'On {ha} ha ({pct}% of the field) the growth pattern differs from the rest of the field (years: {yrs}) — most likely a different crop, marked on the map.', ma_mixed_tip: 'different crop than the rest of the field', ma_mixed_ok: 'Checked: one crop within the outline.', ma_mixed_check: 'Check for different crops within the outline', ma_mixed_retry: 'Retry the different-crop check', ma_mixed_checking: 'Checking…',
+    ma_split_btn: 'Analyse without this part', ma_split_confirm: 'Create a new analysis of this field without the part with a different crop (same rotation and fertilisation plan)?', ma_split_started: 'Computing the new analysis ({ha} ha) — it will appear in the list.',
+    ma_view_h: 'Map shown', ma_view_avg: 'Multi-year average', ma_view_hint: 'Colour: yield relative to the field average (70% red – 130% green). Outlines: multi-year zones.',
     ma_years_h: 'Rotation and yields', ma_add_year: '+ add year', ma_yield_col: 'Yield [t/ha]',
-    ma_fert_h: 'Fertilization (optional — can also be set after computing)', ma_fert_name: 'Fertilizer', ma_fert_name_ph: 'e.g. NPK 6-20-30',
+    ma_fert_h: 'Fertilization plan (optional — can also be set after computing)', ma_fert_name: 'Fertilizer', ma_fert_name_ph: 'e.g. NPK 6-20-30',
     ma_dose: 'Average dose [kg/ha]', ma_strategy: 'Strategy',
     ma_strat_pot: 'by potential (more in strong zones)', ma_strat_wyr: 'compensatory (more in weak zones)',
     ma_dose_min: 'Min dose [kg/ha]', ma_dose_max: 'Max dose [kg/ha]',
+    ma_width: 'Working width [m]', ma_width_tip: 'Working width of the spreader/drill. Zones in the SHP file are fitted to it: smooth boundaries, no narrow strips or fragments the machine could not apply anyway.',
+    ma_machine_info: 'Machine file {w} m: {n} polygons.', ma_merged: 'Zones too small for the machine, merged into neighbours: {z}.',
     ma_btn: 'Compute multi-year zones', ma_running: 'Computing {n} years (one Sentinel-2 request per year)...',
     ma_err_years: 'Fill in at least 2 years (year, crop and yield).',
     ma_list_h: 'Saved multi-year analyses', ma_none: 'No analyses yet — compute the first one.',
-    ma_years_col: 'Years', ma_show: 'Show', ma_pdf: 'PDF report', ma_shp: 'Seeder file (SHP)',
+    ma_years_col: 'Years', ma_show: 'Show', ma_files: 'Files', ma_pdf: 'PDF report', ma_shp: 'Seeder file (SHP)',
     ma_soil: 'Upload soil tests (CSV)', ma_soil_ok: 'Loaded {n} soil samples.',
     ma_running_badge: 'computing…', ma_failed: 'error', ma_confirm_del: 'Delete this analysis (with files)?',
-    ma_summary: 'Years in analysis: {ok}/{n} · variability (CV) {cv}% · pixels stable across years: {stab}% · {ha} ha',
-    ma_rel: 'Relative yield', ma_stab: 'Inter-year CV', ma_dose_col: 'Dose', ma_total: 'Total', ma_humus: 'Humus',
+    ma_summary: 'Years in analysis: {ok}/{n} · yield spread across the field {cv}% · places stable from year to year: {stab}% · {ha} ha',
+    ma_rel: 'Relative yield', ma_stab: 'Year to year', ma_stab_tip: 'Whether this zone looks similar each season. Low = stable, so the dose is more reliable. High = the zone jumps between years and the dose is less certain.', ma_dose_col: 'Dose', ma_total: 'Total', ma_humus: 'Humus',
     ma_apply_fert: 'Recompute doses', ma_fert_summary: '— rounded average {eff} kg/ha, total {tot} kg over {ha} ha.',
     ma_soil_h: 'Soil tests — zone averages (mg/100 g of soil)', ma_skipped: 'skipped',
     ma_dawki_geojson: 'Rates (GeoJSON)',
     ma_caveat: 'Doses are derived from the yield-potential distribution only — they are not automatically corrected for soil nutrient status; the soil test table is for manual adjustment by the agronomist. Upload the SHP file (WGS84, RATE attribute in kg/ha) to the machine terminal.',
+    ma_fert_none: '— choose a fertilizer —', ma_fert_other: 'other — enter N-P-K content…',
+    ma_fg_npk: 'compound (NPK)', ma_fg_n: 'nitrogen', ma_fg_p: 'phosphorus', ma_fg_k: 'potassium', ma_fg_ca: 'lime and magnesium',
+    ma_edge_row: 'edge strip ({ha} ha)', ma_edge_hint: 'The edge strip (10 m from the boundary) and spots without data in half of the years have no zone — in the spreader file they get the average dose of the application so the file covers the whole field. Totals in kg are for the whole field.',
+    ma_app_label: 'Application', ma_app_label_ph: 'type the application name', ma_app_none: '— choose an application —', ma_app_other: 'other — type your own…',
+    ma_app_presow: 'Before sowing', ma_app_start: 'Starter (with sowing)', ma_app_n1: 'N1 — start of growth', ma_app_n2: 'N2 — stem elongation', ma_app_n3: 'N3 — heading',
+    ma_app_top: 'Top dressing', ma_app_foliar: 'Foliar', ma_app_autumn: 'Autumn PK', ma_app_lime: 'Liming', ma_app_post: 'After harvest',
+    ma_app_term: 'Timing', ma_app_term_ph: 'e.g. March / BBCH 30',
+    ma_bundle: 'Package: report + spreader files (ZIP)', ma_file_pack: 'Package', ma_file_pdf: 'Report', ma_file_zones: 'Zones', ma_file_tif: 'Yield map', ma_file_soil: 'Soil tests',
+    ma_gis: 'For a map program:', ma_gis_zones: 'zones (GeoJSON)', ma_gis_tif: 'yield map (GeoTIFF)',
+    ma_nutr_h: 'Pure nutrients from the whole plan [kg/ha]', ma_nutr_avg: 'field average',
+    ma_nutr_skipped: 'No N/P/K content in the name (not counted): applications no. {nr}.',
+    ma_add_fert: '+ add application', ma_doses_h: 'Doses per zone [kg/ha]', ma_err_plan: 'Enter at least one fertilizer with a dose.',
     lang_btn:    '🌐 PL',
 
     card_data:        'Verification data',
@@ -7322,28 +7816,48 @@ const TRANSLATIONS = {
     y_yield: 'Resa dichiarata [t/ha]', y_btn: 'Calcola la mappa', y_running: 'Calcolo della mappa (Sentinel-2)...',
     y_err_yield: 'Indica la resa in t/ha.', y_map_h: 'Mappa delle zone', y_list_h: 'Mappe salvate', y_none: 'Nessuna mappa — calcola la prima.',
     y_period: 'periodo', y_reported: 'resa dichiarata', y_show: 'Mostra', y_failed: 'errore', y_confirm_del: 'Eliminare questa mappa?',
-    y_summary: 'Resa dichiarata {rep} t/ha (media mappa {mean}) · 10–90% del campo: {p10}–{p90} t/ha · variabilità (CV) {cv}% · scene per pixel: {sc} · {ha} ha',
+    y_summary: 'Resa dichiarata {rep} t/ha (media mappa {mean}) · 10–90% del campo: {p10}–{p90} t/ha · dispersione nel campo {cv}% · scene per pixel: {sc} · {ha} ha',
+    y_cv: 'Dispersione nel campo', y_cv_tip: 'Quanto la resa nelle diverse parti del campo si discosta dalla media del campo. Basso = campo uniforme. Sopra il 30% le differenze sono grandi.',
     y_zone: 'Zona (rispetto alla media)', y_area: 'Superficie', y_share: 'Quota', y_mean: 'Resa nella zona', y_zones_geojson: 'Zone (GeoJSON)',
     y_caveat: 'MVI è stato validato su mais e soia negli USA (Landsat). Per altre colture considera la mappa come relativa (zone migliori / peggiori) fino al confronto con una mappa di resa della mietitrebbia.',
     ma_h: 'Zone pluriennali + concimazione a rateo variabile',
     ma_intro: 'Inserisci la rotazione e le rese di più anni (es. 5) — per ogni anno calcolo una mappa di resa relativa nella finestra stagionale della coltura e ricavo le zone dalla media di tutti gli anni. Facoltativamente inserisci la dose media di concime — la ripartirò tra le zone e preparerò un file per lo spandiconcime/seminatrice e un report PDF.',
+    ma_v_vra: 'Il dosaggio variabile ha senso', ma_v_uniform: 'Basta una dose fissa', ma_v_investigate: 'Prima trova la causa della variabilità', ma_v_split: 'Prima dividi il campo', ma_v_unknown: 'Dati insufficienti per la valutazione', ma_v_strong: 'indicazione forte',
+    ma_vd_vra: 'Le zone deboli e forti sono chiare e ogni anno nelle stesse parti del campo — le dosi per zona dovrebbero ripagare.', ma_vd_uniform: 'Le differenze nel campo sono piccole — il dosaggio variabile cambierebbe poco, basta una dose fissa.', ma_vd_investigate: 'Le differenze sono grandi, ma le zone deboli cambiano posto ogni anno — verifica la causa (suolo, operazioni, meteo) prima del dosaggio variabile.', ma_vd_split: 'Il contorno include una parte con un\'altra rotazione — appare come una falsa zona debole. Analizzala separatamente.', ma_vd_unknown: 'Servono almeno 2 anni con una mappa valida.',
+    ma_v_nums: 'Contrasto delle zone {c}% · coerenza nel tempo {r} (0–1)', ma_mixed_found: 'Su {ha} ha ({pct}% del campo) l\'andamento della vegetazione differisce dal resto del campo (anni: {yrs}) — molto probabilmente un\'altra coltura, segnata sulla mappa.', ma_mixed_tip: 'coltura diversa dal resto del campo', ma_mixed_ok: 'Verificato: una sola coltura nel contorno.', ma_mixed_check: 'Verifica se nel contorno ci sono colture diverse', ma_mixed_retry: 'Ripeti la verifica delle colture', ma_mixed_checking: 'Verifica…',
+    ma_split_btn: 'Analizza senza questa parte', ma_split_confirm: 'Creare una nuova analisi del campo senza la parte con un\'altra coltura (stessa rotazione e piano di concimazione)?', ma_split_started: 'Calcolo della nuova analisi ({ha} ha) — apparirà nell\'elenco.',
+    ma_view_h: 'Mappa visualizzata', ma_view_avg: 'Media pluriennale', ma_view_hint: 'Colore: resa rispetto alla media del campo (70% rosso – 130% verde). Contorni: zone pluriennali.',
     ma_years_h: 'Rotazione e rese', ma_add_year: '+ aggiungi anno', ma_yield_col: 'Resa [t/ha]',
-    ma_fert_h: 'Concimazione (facoltativa — impostabile anche dopo il calcolo)', ma_fert_name: 'Concime', ma_fert_name_ph: 'es. NPK 6-20-30',
+    ma_fert_h: 'Piano di concimazione (facoltativo — impostabile anche dopo il calcolo)', ma_fert_name: 'Concime', ma_fert_name_ph: 'es. NPK 6-20-30',
     ma_dose: 'Dose media [kg/ha]', ma_strategy: 'Strategia',
     ma_strat_pot: 'secondo il potenziale (più nelle zone forti)', ma_strat_wyr: 'compensativa (più nelle zone deboli)',
     ma_dose_min: 'Dose min [kg/ha]', ma_dose_max: 'Dose max [kg/ha]',
+    ma_width: 'Larghezza di lavoro [m]', ma_width_tip: 'Larghezza di lavoro dello spandiconcime/seminatrice. Le zone nel file SHP sono adattate ad essa: confini lisci, senza strisce strette o frammenti che la macchina non potrebbe applicare.',
+    ma_machine_info: 'File per la macchina {w} m: {n} poligoni.', ma_merged: 'Zone troppo piccole per la macchina, unite alle vicine: {z}.',
     ma_btn: 'Calcola le zone pluriennali', ma_running: 'Calcolo {n} anni (una richiesta Sentinel-2 per anno)...',
     ma_err_years: 'Compila almeno 2 anni (anno, coltura e resa).',
     ma_list_h: 'Analisi pluriennali salvate', ma_none: 'Nessuna analisi — calcola la prima.',
-    ma_years_col: 'Anni', ma_show: 'Mostra', ma_pdf: 'Report PDF', ma_shp: 'File per seminatrice (SHP)',
+    ma_years_col: 'Anni', ma_show: 'Mostra', ma_files: 'File', ma_pdf: 'Report PDF', ma_shp: 'File per seminatrice (SHP)',
     ma_soil: 'Carica analisi del suolo (CSV)', ma_soil_ok: 'Caricati {n} campioni di suolo.',
     ma_running_badge: 'calcolo…', ma_failed: 'errore', ma_confirm_del: 'Eliminare questa analisi (con i file)?',
-    ma_summary: 'Anni in analisi: {ok}/{n} · variabilità (CV) {cv}% · pixel stabili tra gli anni: {stab}% · {ha} ha',
-    ma_rel: 'Resa relativa', ma_stab: 'CV interannuale', ma_dose_col: 'Dose', ma_total: 'Totale', ma_humus: 'Humus',
+    ma_summary: 'Anni in analisi: {ok}/{n} · dispersione della resa nel campo {cv}% · punti stabili di anno in anno: {stab}% · {ha} ha',
+    ma_rel: 'Resa relativa', ma_stab: 'Anno su anno', ma_stab_tip: 'Se la zona è simile ogni stagione. Basso = stabile, la dose è più affidabile. Alto = la zona salta tra gli anni e la dose è meno sicura.', ma_dose_col: 'Dose', ma_total: 'Totale', ma_humus: 'Humus',
     ma_apply_fert: 'Ricalcola le dosi', ma_fert_summary: '— media arrotondata {eff} kg/ha, totale {tot} kg su {ha} ha.',
     ma_soil_h: 'Analisi del suolo — medie per zona (mg/100 g di suolo)', ma_skipped: 'saltato',
     ma_dawki_geojson: 'Dosi (GeoJSON)',
     ma_caveat: 'Le dosi derivano solo dalla distribuzione del potenziale di resa — non vengono corrette automaticamente per la dotazione del suolo; la tabella delle analisi serve alla correzione manuale dell\'agronomo. Carica il file SHP (WGS84, attributo RATE in kg/ha) nel terminale della macchina.',
+    ma_fert_none: '— scegli il concime —', ma_fert_other: 'altro — inserisci N-P-K…',
+    ma_fg_npk: 'composti (NPK)', ma_fg_n: 'azotati', ma_fg_p: 'fosfatici', ma_fg_k: 'potassici', ma_fg_ca: 'calcici e magnesiaci',
+    ma_edge_row: 'fascia perimetrale ({ha} ha)', ma_edge_hint: 'La fascia perimetrale (10 m dal confine) e i punti senza dati in metà degli anni non hanno una zona — nel file per lo spandiconcime ricevono la dose media dell’intervento, così il file copre tutto il campo. I totali in kg sono per l’intero campo.',
+    ma_app_label: 'Intervento', ma_app_label_ph: 'scrivi il nome dell’intervento', ma_app_none: '— scegli l’intervento —', ma_app_other: 'altro — scrivi il tuo…',
+    ma_app_presow: 'Pre-semina', ma_app_start: 'Starter (con la semina)', ma_app_n1: 'N1 — ripresa vegetativa', ma_app_n2: 'N2 — levata', ma_app_n3: 'N3 — spigatura',
+    ma_app_top: 'Copertura', ma_app_foliar: 'Fogliare', ma_app_autumn: 'PK autunnale', ma_app_lime: 'Calcitazione', ma_app_post: 'Dopo la raccolta',
+    ma_app_term: 'Epoca', ma_app_term_ph: 'es. marzo / BBCH 30',
+    ma_bundle: 'Pacchetto: report + file per spandiconcime (ZIP)', ma_file_pack: 'Pacchetto', ma_file_pdf: 'Report', ma_file_zones: 'Zone', ma_file_tif: 'Mappa di resa', ma_file_soil: 'Analisi del suolo',
+    ma_gis: 'Per un programma di mappe:', ma_gis_zones: 'zone (GeoJSON)', ma_gis_tif: 'mappa di resa (GeoTIFF)',
+    ma_nutr_h: 'Elementi nutritivi dell’intero piano [kg/ha]', ma_nutr_avg: 'media campo',
+    ma_nutr_skipped: 'Senza titolo N/P/K nel nome (non conteggiati): interventi n. {nr}.',
+    ma_add_fert: '+ aggiungi intervento', ma_doses_h: 'Dosi per zona [kg/ha]', ma_err_plan: 'Inserisci almeno un concime con la dose.',
     lang_btn:    '🌐 PL',
 
     card_data:        'Dati di verifica',
@@ -7554,6 +8068,19 @@ const TRANSLATIONS = {
 const EXTRA_I18N = {
   pl: {
     doc_title: 'Weryfikacja poplonów · NDVI',
+    // kandydaci do analizy plonów (listopad 2026)
+    yc_h: 'Wczytane pola — kandydaci do analizy plonów',
+    yc_intro: 'Pola z modułu wodnego i z monitoringu poplonów. Kliknij „Wielolecie” albo „Jeden sezon” — formularz wypełni się nazwą, obrysem i uprawą, zostaje wpisanie plonów.',
+    yc_loading: 'Wczytuję listę pól…', yc_err: 'Nie udało się wczytać listy pól',
+    yc_none: 'Brak wczytanych pól. Zaimportuj pola w module wodnym albo dodaj działki do monitoringu poplonów — pojawią się tutaj jako kandydaci.',
+    yc_count: 'Bez analizy plonów: {n} z {m} pól.', yc_all_done: 'Wszystkie wczytane pola mają już analizę plonów.',
+    yc_col_field: 'Pole', yc_col_src: 'Skąd', yc_col_status: 'Analiza plonów',
+    yc_src_water: 'moduł wodny', yc_src_cover: 'monitoring poplonów',
+    yc_todo: 'brak', yc_multi: 'wielolecie ✓', yc_maps: 'mapy: {y}',
+    yc_btn_multi: 'Wielolecie', yc_btn_single: 'Jeden sezon',
+    yc_show_done: 'Pokaż też pola z analizą ({n})', yc_hide_done: 'Ukryj pola z analizą',
+    yc_filled_multi: 'Formularz wielolecia wypełniony dla „{f}” — sprawdź płodozmian i wpisz plony z kolejnych lat.',
+    yc_filled_single: 'Formularz mapy jednego sezonu wypełniony dla „{f}” — sprawdź uprawę i rok, wpisz plon zgłoszony przez rolnika.',
     // panel analizy działki (listopad 2026)
     vd_pending: 'Sprawdzam pozostałe wskaźniki, radar i pogodę — pełna ocena pojawi się za kilka sekund.',
     vd_needs_review: 'Wymaga weryfikacji agronoma', vd_needs_ok_lowq: 'Dane częściowe — wymaga zatwierdzenia',
@@ -7562,6 +8089,8 @@ const EXTRA_I18N = {
     ev_sum_radar_only: 'Tylko radar: skok VV o {x} dB, brak bezchmurnych zdjęć.',
     ev_sum_sar_yes: 'Radar potwierdza zmianę na polu.',
     ev_sum_sar_no: 'Radar nie potwierdza orki — sygnały są sprzeczne.',
+    ev_sum_siew_ndvi: 'Przy siewie to typowe — agregat uprawowo-siewny często likwiduje samosiewy.',
+    ev_sum_sar_siew: 'Radar nie musi tu potwierdzać orki.',
     ev_sum_ndti: 'NDTI wskazuje odsłoniętą glebę.',
     ev_sum_weather: 'Spadek może wynikać z pogody (przymrozek lub susza).',
     vd_ndvi_h: 'Zieloność okrywy (NDVI)',
@@ -7732,6 +8261,18 @@ const EXTRA_I18N = {
   },
   en: {
     doc_title: 'Cover crop verification · NDVI',
+    yc_h: 'Loaded fields — candidates for yield analysis',
+    yc_intro: 'Fields from the water module and from cover crop monitoring. Click “Multi-year” or “One season” — the form fills in with the name, outline and crop; only the yields are left to enter.',
+    yc_loading: 'Loading the field list…', yc_err: 'Could not load the field list',
+    yc_none: 'No fields loaded yet. Import fields in the water module or add parcels to cover crop monitoring — they will appear here as candidates.',
+    yc_count: 'Without yield analysis: {n} of {m} fields.', yc_all_done: 'All loaded fields already have a yield analysis.',
+    yc_col_field: 'Field', yc_col_src: 'Source', yc_col_status: 'Yield analysis',
+    yc_src_water: 'water module', yc_src_cover: 'cover crop monitoring',
+    yc_todo: 'none', yc_multi: 'multi-year ✓', yc_maps: 'maps: {y}',
+    yc_btn_multi: 'Multi-year', yc_btn_single: 'One season',
+    yc_show_done: 'Also show fields with an analysis ({n})', yc_hide_done: 'Hide fields with an analysis',
+    yc_filled_multi: 'Multi-year form filled in for “{f}” — check the rotation and enter the yields for each year.',
+    yc_filled_single: 'One-season map form filled in for “{f}” — check the crop and year, enter the yield reported by the farmer.',
     vd_pending: 'Checking the other indices, radar and weather — the full assessment will appear in a few seconds.',
     vd_needs_review: 'Needs agronomist review', vd_needs_ok_lowq: 'Partial data — needs approval',
     vd_compliance: 'Check compliance with programme dates', vd_full_desc: 'Full description',
@@ -7739,6 +8280,8 @@ const EXTRA_I18N = {
     ev_sum_radar_only: 'Radar only: VV jump of {x} dB, no cloud-free images.',
     ev_sum_sar_yes: 'Radar confirms a change in the field.',
     ev_sum_sar_no: 'Radar does not confirm tillage — the signals conflict.',
+    ev_sum_siew_ndvi: 'At sowing this is typical — a cultivation-seeding unit often clears volunteer plants.',
+    ev_sum_sar_siew: 'Radar does not need to confirm tillage here.',
     ev_sum_ndti: 'NDTI points to exposed soil.',
     ev_sum_weather: 'The drop may be caused by weather (frost or drought).',
     vd_ndvi_h: 'Cover greenness (NDVI)',
@@ -7909,6 +8452,18 @@ const EXTRA_I18N = {
   },
   it: {
     doc_title: 'Verifica colture di copertura · NDVI',
+    yc_h: 'Campi caricati — candidati per l’analisi della resa',
+    yc_intro: 'Campi dal modulo idrico e dal monitoraggio delle colture di copertura. Clicca «Pluriennale» o «Una stagione»: il modulo si compila con nome, perimetro e coltura; restano da inserire le rese.',
+    yc_loading: 'Carico l’elenco dei campi…', yc_err: 'Impossibile caricare l’elenco dei campi',
+    yc_none: 'Nessun campo caricato. Importa i campi nel modulo idrico o aggiungi particelle al monitoraggio delle colture di copertura: compariranno qui come candidati.',
+    yc_count: 'Senza analisi della resa: {n} su {m} campi.', yc_all_done: 'Tutti i campi caricati hanno già un’analisi della resa.',
+    yc_col_field: 'Campo', yc_col_src: 'Origine', yc_col_status: 'Analisi della resa',
+    yc_src_water: 'modulo idrico', yc_src_cover: 'monitoraggio colture di copertura',
+    yc_todo: 'nessuna', yc_multi: 'pluriennale ✓', yc_maps: 'mappe: {y}',
+    yc_btn_multi: 'Pluriennale', yc_btn_single: 'Una stagione',
+    yc_show_done: 'Mostra anche i campi con analisi ({n})', yc_hide_done: 'Nascondi i campi con analisi',
+    yc_filled_multi: 'Modulo pluriennale compilato per «{f}»: controlla la rotazione e inserisci le rese di ogni anno.',
+    yc_filled_single: 'Modulo della mappa di una stagione compilato per «{f}»: controlla coltura e anno, inserisci la resa dichiarata dall’agricoltore.',
     vd_pending: 'Verifico gli altri indici, il radar e il meteo — la valutazione completa apparirà tra pochi secondi.',
     vd_needs_review: 'Richiede verifica dell’agronomo', vd_needs_ok_lowq: 'Dati parziali — richiede approvazione',
     vd_compliance: 'Verifica la conformità con le date del programma', vd_full_desc: 'Descrizione completa',
@@ -7916,6 +8471,8 @@ const EXTRA_I18N = {
     ev_sum_radar_only: 'Solo radar: salto VV di {x} dB, nessuna immagine senza nuvole.',
     ev_sum_sar_yes: 'Il radar conferma un cambiamento nel campo.',
     ev_sum_sar_no: 'Il radar non conferma l’aratura — i segnali sono in contrasto.',
+    ev_sum_siew_ndvi: 'In semina è tipico — l’aggregato di lavorazione-semina spesso elimina le piante spontanee.',
+    ev_sum_sar_siew: 'Il radar non deve confermare l’aratura in questo caso.',
     ev_sum_ndti: 'L’NDTI indica suolo scoperto.',
     ev_sum_weather: 'Il calo può dipendere dal meteo (gelo o siccità).',
     vd_ndvi_h: 'Verde della copertura (NDVI)',
@@ -8667,6 +9224,7 @@ function _syncChartLang(){
 }
 
 function _syncVisibleLang(){
+  if(typeof ycRender === 'function') ycRender();
   document.title = t('doc_title');
   _setText('tabWater', 'tab_water');
   _setText('tabYield', 'tab_yield');

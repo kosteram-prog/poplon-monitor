@@ -111,7 +111,44 @@ def yield_map_get(map_id: int):
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             m["zones_geojson"] = json.load(f)
+        m["zones_view_geojson"] = _zones_view(map_id, m)
     return m
+
+
+def _field(m: dict):
+    try:
+        from shapely import wkt as shapely_wkt
+        return shapely_wkt.loads(m["geometry_wkt"]) if m.get("geometry_wkt") else None
+    except Exception:
+        return None
+
+
+def _zones_view(map_id: int, m: dict):
+    """Strefy z gładkimi granicami do mapy w aplikacji (strefy_widok.geojson).
+    Mapy sprzed tej zmiany: liczone raz z strefy.geojson na siatce
+    plon_mvi.tif i zapisywane — bez nowych zapytań satelitarnych."""
+    d = os.path.join(yield_mvi.YIELD_MAPS_DIR, str(map_id))
+    vp = os.path.join(d, yield_mvi.ZONES_VIEW)
+    if os.path.exists(vp):
+        with open(vp, encoding="utf-8") as f:
+            return json.load(f)
+    sp, tp = os.path.join(d, "strefy.geojson"), os.path.join(d, "plon_mvi.tif")
+    if not (os.path.exists(sp) and os.path.exists(tp)):
+        return None
+    try:
+        import rasterio
+        from rasterio.features import rasterize
+        from shapely.geometry import shape
+        with rasterio.open(tp) as ds:
+            out_shape, tr = ds.shape, ds.transform
+        with open(sp, encoding="utf-8") as f:
+            feats = json.load(f)["features"]
+        z = rasterize([(shape(ft["geometry"]), int(ft["properties"]["zone"])) for ft in feats],
+                      out_shape=out_shape, transform=tr, fill=0, dtype="uint8")
+        return yield_mvi.write_zones_view(d, z, tr, _field(m))
+    except Exception as e:
+        log.warning("Gładkie strefy mapy %s niedostępne: %s", map_id, e)
+        return None
 
 
 _FILES = {"overlay.png": ("nakladka.png", "image/png"),
@@ -121,13 +158,17 @@ _FILES = {"overlay.png": ("nakladka.png", "image/png"),
 
 @router.get("/map/{map_id}/{name}")
 def yield_map_file(map_id: int, name: str):
-    _map_or_404(map_id)
+    m = _map_or_404(map_id)
     if name not in _FILES:
         raise HTTPException(status_code=404, detail="Nieznany plik")
     fname, mime = _FILES[name]
     path = os.path.join(yield_mvi.YIELD_MAPS_DIR, str(map_id), fname)
     if not os.path.exists(path):
         raise HTTPException(status_code=404, detail="Plik nie istnieje")
+    if name == "overlay.png":             # stare nakładki (piksele 10 m) -> wygładzone, raz
+        import raster_smooth
+        raster_smooth.ensure_overlay(path, os.path.join(os.path.dirname(path), "plon_mvi.tif"),
+                                     _field(m), normalize_mean=True)
     return FileResponse(path, media_type=mime, filename=f"mapa_{map_id}_{fname}")
 
 

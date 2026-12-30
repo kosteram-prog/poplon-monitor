@@ -31,6 +31,7 @@ Pliki w uploads/yield_analyses/<id>/.
 import io
 import json
 import logging
+import math
 import os
 import re
 import zipfile
@@ -70,6 +71,94 @@ def year_rel(arr, inside):
     cv = 100.0 * float(np.nanstd(rel[valid]) / np.nanmean(rel[valid]))
     return {"rel": rel, "valid": valid, "cv_pct": round(cv, 1), "mean_mvi": round(mean_mvi, 4),
             "median_scenes": int(np.nanmedian(nscenes[valid]))}
+
+
+# --------------------------------------------------------------------------
+# Brzeg pola
+# --------------------------------------------------------------------------
+#
+# Wnętrze (piksele dalej niż EDGE_BUFFER_M od granicy) jest pewne. Bliżej
+# granicy wyróżniamy piksele leżące W CAŁOŚCI w polu: niosą prawdziwy sygnał,
+# ale ich poziom jest przesunięty — NDMI liczymy z pasm 20 m, więc sąsiad
+# (miedza, droga, drzewa, inna uprawa) wchodzi w wartość piksela. Dlatego w
+# każdym roku i dla każdego boku pola osobno przesuwamy je do poziomu
+# najbliższego wnętrza (mediana różnicy); zostaje zmienność WZDŁUŻ brzegu.
+# Bok, na którym poziom odbiega o więcej niż EDGE_MAX_SHIFT, jest w tym roku
+# pomijany. Test 2026-12-29 (6 pól, 33 sezony): +9..28% powierzchni, spójność
+# między latami bez zmian. Piksele częściowo poza polem dalej odpadają.
+EDGE_FULL_COVER = 0.97         # min. część piksela leżąca w polu
+EDGE_MAX_SHIFT = 0.25          # maks. odchyłka poziomu brzegu od wnętrza
+EDGE_NEAR_M = 30.0             # promień „najbliższego wnętrza”
+EDGE_MIN_PX = 5                # min. pikseli boku, żeby liczyć przesunięcie
+
+
+def edge_ring(geom_4326, inside, transform):
+    """Piksele w całości w polu, ale poza `inside`: słownik z indeksami,
+    bokiem pola (0..3) i listą sąsiadów z wnętrza. None, gdy ich brak."""
+    import numpy as np
+    from affine import Affine
+    from shapely.geometry import Point
+    from shapely.ops import nearest_points, transform as shp_tr
+    k = 10
+    H, W = inside.shape
+    fine = ym.field_mask(geom_4326, (H * k, W * k), transform @ Affine.scale(1.0 / k))
+    cover = fine.reshape(H, k, W, k).mean(axis=(1, 3))
+    ring = (cover >= EDGE_FULL_COVER) & ~inside
+    if not ring.any() or not inside.any():
+        return None
+    lon0, lat0 = geom_4326.centroid.x, geom_4326.centroid.y
+    my = 111320.0
+    mx = my * max(0.2, math.cos(math.radians(lat0)))
+    field = shp_tr(lambda x, y: ((np.asarray(x) - lon0) * mx, (np.asarray(y) - lat0) * my), geom_4326)
+    def xy(idx):
+        return np.c_[(transform.c + transform.a * (idx[:, 1] + 0.5) - lon0) * mx,
+                     (transform.f + transform.e * (idx[:, 0] + 0.5) - lat0) * my]
+    ri, ii = np.argwhere(ring), np.argwhere(inside)
+    rxy, ixy = xy(ri), xy(ii)
+    side = np.empty(len(ri), int)
+    near = []
+    for n, (x, y) in enumerate(rxy):
+        q = nearest_points(Point(x, y), field.boundary)[1]
+        side[n] = int(((math.degrees(math.atan2(q.y - y, q.x - x)) + 45) % 360) // 90)
+        near.append(np.where(np.hypot(ixy[:, 0] - x, ixy[:, 1] - y) < EDGE_NEAR_M)[0])
+    return {"ring": ri, "inside": ii, "side": side, "near": near}
+
+
+def apply_edge(r: dict, arr, ring) -> dict:
+    """Dokłada do mapy roku `r` (z year_rel) skorygowane piksele brzegu.
+    Zwraca {"added_px", "dropped_sides", "level_pct"}; level_pct = surowy
+    poziom brzegu względem wnętrza (100 = taki sam)."""
+    import numpy as np
+    info = {"added_px": 0, "dropped_sides": 0, "level_pct": None}
+    if ring is None or not r.get("mean_mvi"):
+        return info
+    ri, ii = ring["ring"], ring["inside"]
+    base = r["rel"][ii[:, 0], ii[:, 1]]
+    raw = np.maximum(arr[2][ri[:, 0], ri[:, 1]], 0.0) / r["mean_mvi"]
+    raw = np.where(arr[3][ri[:, 0], ri[:, 1]] >= ym.MIN_VALID_SCENES, raw, np.nan)
+    ref = np.full(len(ri), np.nan)
+    for n, k in enumerate(ring["near"]):
+        v = base[k]
+        v = v[np.isfinite(v)]
+        if v.size >= 3:
+            ref[n] = v.mean()
+    ok = np.isfinite(raw) & np.isfinite(ref)
+    if not ok.any():
+        return info
+    info["level_pct"] = round(100.0 * float(np.median(raw[ok]) / max(1e-6, np.median(ref[ok]))), 0)
+    for s in range(4):
+        m = ok & (ring["side"] == s)
+        if m.sum() < EDGE_MIN_PX:
+            continue
+        q = float(np.median(raw[m]) / max(1e-6, np.median(ref[m])))
+        if abs(q - 1.0) > EDGE_MAX_SHIFT:
+            info["dropped_sides"] += 1
+            continue
+        px = ri[m]
+        r["rel"][px[:, 0], px[:, 1]] = np.maximum(raw[m] + float(np.median(ref[m] - raw[m])), 0.0)
+        r["valid"][px[:, 0], px[:, 1]] = True
+        info["added_px"] += int(m.sum())
+    return info
 
 
 def combine_years(rels):
@@ -136,7 +225,8 @@ def build_analysis(geom_4326, years: list, analysis_id: int) -> dict:
     wg.check_field_extent(geom_4326)
     inner = water_stress.inner_buffer_utm(geom_4326, ym.EDGE_BUFFER_M)
     rels, year_infos, transform, bounds, shape = [], [], None, None, None
-    inside = None
+    inside = ring = None
+    edge_info = []
     for y in sorted(years, key=lambda v: v["year"]):
         yr, crop = int(y["year"]), y.get("crop") or ""
         d0, d1 = ym.crop_window(crop, yr)
@@ -152,11 +242,16 @@ def build_analysis(geom_4326, years: list, analysis_id: int) -> dict:
                 full = ym.field_mask(geom_4326, shape, tr)
                 if inside.sum() < 0.5 * full.sum():
                     inside = full
+                try:
+                    ring = edge_ring(geom_4326, inside, tr)
+                except Exception as e:      # brzeg to dodatek — bez niego jak dotąd
+                    log.warning("Analiza %s: brzeg pola pominięty: %s", analysis_id, e)
             elif arr.shape[1:] != shape:
                 raise ValueError(f"raster {arr.shape[1:]} niezgodny z {shape}")
             r = year_rel(arr, inside)
             info.update(cv_pct=r["cv_pct"], mean_mvi=r["mean_mvi"],
                         median_scenes=r["median_scenes"])
+            edge_info.append(apply_edge(r, arr, ring))
             rels.append(r | {"year": yr})
         except Exception as e:          # rok bez danych nie przerywa całej analizy
             log.warning("Analiza %s, rok %s: %s", analysis_id, yr, e)
@@ -175,13 +270,16 @@ def build_analysis(geom_4326, years: list, analysis_id: int) -> dict:
     _write_zones_tif(os.path.join(out_dir, "strefy.tif"), zones, transform)
     for r in rels:
         with open(os.path.join(out_dir, f"rok_{r['year']}.png"), "wb") as f:
-            f.write(ym.overlay_png(r["rel"], r["valid"], 1.0))
+            f.write(ym.smooth_overlay_png(r["rel"], r["valid"], transform, geom_4326))
         ym.write_geotiff(os.path.join(out_dir, f"rel_{r['year']}.tif"), r["rel"], transform)
     with open(os.path.join(out_dir, "nakladka.png"), "wb") as f:
-        f.write(ym.overlay_png(comb["rel"], comb["valid"], 1.0))
+        f.write(ym.smooth_overlay_png(comb["rel"], comb["valid"], transform, geom_4326))
+    ym.write_zones_view(out_dir, zones, transform, geom_4326)
     gj = ym.zones_geojson(zones, comb["valid"], transform)
     with open(os.path.join(out_dir, "strefy.geojson"), "w", encoding="utf-8") as f:
         json.dump(gj, f)
+    with open(os.path.join(out_dir, "obrys.wkt"), "w", encoding="utf-8") as f:
+        f.write(geom_4326.wkt)
     vals = comb["rel"][comb["valid"]]
     px_ha = (ym.PIXEL_M * ym.PIXEL_M) / 10000.0
     stats = {"years": year_infos, "years_ok": len(rels),
@@ -193,7 +291,30 @@ def build_analysis(geom_4326, years: list, analysis_id: int) -> dict:
              "field_area_ha": wg.area_ha(geom_4326),
              "stable_share_pct": _stable_share(comb), "zones": zstats,
              "bounds": [bounds.left, bounds.bottom, bounds.right, bounds.top]}
+    n_edge = int(np.count_nonzero(comb["valid"] & ~inside))
+    lv = [e["level_pct"] for e in edge_info if e["level_pct"] is not None]
+    stats["edge"] = {"inside_ha": round(int(np.count_nonzero(comb["valid"] & inside)) * px_ha, 2),
+                     "added_ha": round(n_edge * px_ha, 2),
+                     "level_pct": round(float(np.mean(lv)), 0) if lv else None,
+                     "dropped_sides": sum(e["dropped_sides"] for e in edge_info)}
     stats["high_variability"] = stats["cv_pct"] > ym.HIGH_CV_PCT
+    # kontrola różnych upraw w obrysie (1 zapytanie fenologii na rok) — błąd
+    # sieci nie przerywa analizy, tylko zostawia brak kontroli
+    mixed_mask = None
+    try:
+        phenos = {}
+        for r in rels:
+            arr_p, _, _ = fetch_pheno(geom_4326, r["year"])
+            if arr_p.shape[1:] == tuple(shape):
+                phenos[r["year"]] = arr_p
+        mixed_mask, stats["mixed_crops"] = detect_mixed_crops(phenos, inside, px_ha)
+        if mixed_mask is not None:
+            write_mixed_geojson(out_dir, mixed_mask, transform, geom_4326)
+    except Exception as e:
+        log.warning("Analiza %s: kontrola różnych upraw nieudana: %s", analysis_id, e)
+        stats["mixed_crops"] = {"error": str(e)}
+    stats["suitability"] = vra_suitability([r["rel"] for r in rels], comb["valid"],
+                                           exclude=mixed_mask, mixed=mixed_mask is not None)
     return stats
 
 
@@ -377,40 +498,585 @@ def prescription_geojson(analysis_dir: str, fert: dict) -> dict:
             continue
         ft = {"type": "Feature", "geometry": ft["geometry"],
               "properties": dict(ft["properties"], rate_kg_ha=dose[k],
-                                 fert=fert.get("fert_name") or "")}
+                                 fert=fert.get("fert_name") or "",
+                                 application=fert.get("label") or "",
+                                 term=fert.get("term") or "")}
         feats.append(ft)
+    edge = edge_geometry(analysis_dir)
+    if edge is not None and fert.get("edge_dose_kg_ha") is not None:
+        from shapely.geometry import mapping
+        feats.append({"type": "Feature", "geometry": mapping(edge),
+                      "properties": {"zone": 0, "label": EDGE_LABEL, "color": "#9e9e9e",
+                                     "rate_kg_ha": fert["edge_dose_kg_ha"],
+                                     "fert": fert.get("fert_name") or "",
+                                     "application": fert.get("label") or "",
+                                     "term": fert.get("term") or ""}})
     return {"type": "FeatureCollection", "features": feats}
+
+
+EDGE_LABEL = "pas brzegowy"
+EDGE_MIN_HA = 0.01
+
+
+def edge_geometry(analysis_dir: str):
+    """Część pola poza strefami: pas brzegowy (bufor EDGE_BUFFER_M) i piksele
+    bez danych z połowy lat. Bez niej plik siewnika nie pokrywałby całego
+    pola — terminal dałby tam dawkę domyślną (często 0). None, gdy brak
+    obrysu (stare analizy) albo pas pomijalnie mały."""
+    p = os.path.join(analysis_dir, "obrys.wkt")
+    sp = os.path.join(analysis_dir, "strefy.geojson")
+    if not (os.path.exists(p) and os.path.exists(sp)):
+        return None
+    from shapely import wkt as shapely_wkt
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+    import water_geometry as wg
+    field = shapely_wkt.loads(open(p, encoding="utf-8").read())
+    with open(sp, encoding="utf-8") as f:
+        zones = [shape(ft["geometry"]) for ft in json.load(f)["features"]]
+    edge = field.difference(unary_union(zones)) if zones else field
+    edge = edge.buffer(0)
+    if edge.is_empty or wg.area_ha(edge) < EDGE_MIN_HA:
+        return None
+    return edge
+
+
+def add_edge_dose(fert: dict, field_area_ha: Optional[float]):
+    """Dopisuje do wyniku dawek pas brzegowy: powierzchnia = pole − strefy,
+    dawka = średnia rzeczywista zabiegu (zaokrąglona krokiem planu, w
+    widełkach). Sumy kg — dla CAŁEGO pola (tyle nawozu trzeba kupić)."""
+    edge_ha = max(0.0, float(field_area_ha or 0.0) - float(fert["area_ha"]))
+    step = fert.get("rounding_kg") or 5
+    d = fert["effective_avg_kg_ha"]
+    if fert.get("dose_min_kg_ha") is not None:
+        d = max(d, float(fert["dose_min_kg_ha"]))
+    if fert.get("dose_max_kg_ha") is not None:
+        d = min(d, float(fert["dose_max_kg_ha"]))
+    d = round(d / step) * step
+    fert["edge_area_ha"] = round(edge_ha, 2)
+    fert["edge_dose_kg_ha"] = round(float(d), 1) if edge_ha >= EDGE_MIN_HA else None
+    fert["field_total_kg"] = round(fert["total_kg"] + (d * edge_ha if edge_ha >= EDGE_MIN_HA else 0.0), 0)
+    return fert
+
+
+# --------------------------------------------------------------------------
+# Strefy dopasowane do maszyny (szerokość robocza)
+# --------------------------------------------------------------------------
+#
+# Strefy z analizy mają rozdzielczość pikseli Sentinel-2 (10 m): granice to
+# schodki, są wąskie wypustki i drobne wysepki. Rozsiewacz o szerokości
+# roboczej 24–36 m i z kilkusekundowym opóźnieniem zmiany dawki i tak ich
+# nie odtworzy — za to każda drobnica to dodatkowe przełączenie dawki
+# i dodatkowe poligony w terminalu. Dlatego plik dla maszyny powstaje ze
+# stref uogólnionych do szerokości roboczej W:
+#   1. siatka 10 m -> siatka ~2 m i „głosowanie" rozmytych masek klas
+#      (promień ~W/4): znikają wypustki i przewężenia węższe niż ~W/2,
+#      granice robią się gładkie; bez dziur i nakładek między strefami,
+#   2. fragmenty mniejsze niż 2·W² (jeden przejazd × dwie szerokości)
+#      doklejane do sąsiedniej strefy,
+#   3. poligony upraszczane RAZEM (shapely.coverage_simplify, tolerancja
+#      W/6 w granicach 3–6 m) — wspólne
+#      granice zostają wspólne, więc nie powstają szczeliny (terminal dałby
+#      tam dawkę domyślną) ani nakładki (nie wiadomo, która dawka).
+# Powierzchnie stref liczone od nowa (geodezyjnie), dawki rozdzielane na
+# nie z zachowaniem masy; pas brzegowy = pole − strefy. Tabela stref
+# w raporcie i GeoTIFF zostają w rozdzielczości analizy.
+
+DEFAULT_WORKING_WIDTH_M = 24.0
+MACHINE_CELL_M = 2.0            # rozmiar komórki siatki roboczej
+MACHINE_SMOOTH_FRAC = 0.25      # promień wygładzania = W/4
+MACHINE_MIN_AREA_W2 = 2.0       # min. fragment strefy = 2·W²
+MACHINE_SIMPLIFY_FRAC = 1 / 6.0  # tolerancja upraszczania granic = W/6 …
+MACHINE_SIMPLIFY_MIN_M = 3.0    # … w granicach 3–6 m (2 m zostawia drobne schodki siatki)
+MACHINE_SIMPLIFY_MAX_M = 6.0
+MACHINE_MAX_GRID = 3000         # górna granica rozmiaru siatki roboczej [komórki]
+_M_PER_DEG = 111320.0
+
+
+# wygładzanie wspólne z mapami w aplikacji i raportem (raster_smooth.py)
+from raster_smooth import box_blur, majority_upsample  # noqa: E402,F401
+
+
+def machine_zones(analysis_dir: str, working_width_m: float = DEFAULT_WORKING_WIDTH_M) -> dict:
+    """Strefy uogólnione do szerokości roboczej maszyny (opis wyżej).
+    Zwraca {"width_m", "zones": [statystyki jak w stats["zones"] —
+    zone/label/color/area_ha/mean_rel_pct], "features": [(zone, geom WGS84)],
+    "n_polygons", "n_vertices", "dropped": [strefy, które zniknęły]}."""
+    import numpy as np
+    import rasterio
+    from shapely import wkt as shapely_wkt
+    import raster_smooth as rs
+    import water_geometry as wg
+
+    W = float(working_width_m or DEFAULT_WORKING_WIDTH_M)
+    if not (1.0 <= W <= 100.0):
+        raise ValueError("Szerokość robocza poza zakresem 1–100 m.")
+    with rasterio.open(os.path.join(analysis_dir, "strefy.tif")) as ds:
+        zones = ds.read(1).astype("uint8")
+        tr = ds.transform
+    with rasterio.open(os.path.join(analysis_dir, "rel_sredni.tif")) as ds:
+        rel = ds.read(1).astype("float32")
+    field = None
+    p = os.path.join(analysis_dir, "obrys.wkt")
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as fh:
+            field = shapely_wkt.loads(fh.read())
+
+    tol = min(MACHINE_SIMPLIFY_MAX_M, max(MACHINE_SIMPLIFY_MIN_M, W * MACHINE_SIMPLIFY_FRAC))
+    g = rs.generalize_zones(zones, tr, field, smooth_r_m=W * MACHINE_SMOOTH_FRAC,
+                            min_area_m2=MACHINE_MIN_AREA_W2 * W * W, simplify_m=tol,
+                            cell_m=MACHINE_CELL_M, max_grid=MACHINE_MAX_GRID)
+    feats, lab, f = g["features"], g["lab"], g["f"]
+    if not feats:
+        raise ValueError(f"Przy szerokości roboczej {W:g} m pole jest za wąskie/małe na strefy "
+                         "— zastosuj dawkę stałą.")
+    n_vert = sum(len(pg.exterior.coords) + sum(len(i.coords) for i in pg.interiors) for _, pg in feats)
+    rel_up = np.repeat(np.repeat(rel, f, 0), f, 1) if f > 1 else rel
+
+    stats, present = [], set()
+    for k in range(1, len(ym.ZONE_LABELS) + 1):
+        gk = [g for kk, g in feats if kk == k]
+        if not gk:
+            continue
+        present.add(k)
+        m = lab == k
+        mr = rel_up[m]
+        mr = mr[np.isfinite(mr)]
+        stats.append({"zone": k, "label": ym.ZONE_LABELS[k - 1], "color": ym.ZONE_COLORS[k - 1],
+                      "area_ha": round(sum(wg.area_ha(g) for g in gk), 2),
+                      "mean_rel_pct": round(100.0 * float(mr.mean()), 1) if mr.size else None})
+    dropped = sorted(int(k) for k in set(np.unique(zones)) - {0} - present)
+    return {"width_m": W, "zones": stats, "features": feats, "n_polygons": len(feats),
+            "n_vertices": n_vert, "dropped": dropped}
+
+
+def machine_prescription_geojson(analysis_dir: str, fert: dict, mz: dict) -> dict:
+    """Jak prescription_geojson, ale ze stref uogólnionych do maszyny
+    (machine_zones); pas brzegowy = obrys pola − strefy, więc plik pokrywa
+    całe pole bez szczelin i nakładek."""
+    from shapely import wkt as shapely_wkt
+    from shapely.geometry import mapping
+    from shapely.ops import unary_union
+    import water_geometry as wg
+    dose = {z["zone"]: z["dose_kg_ha"] for z in fert["zones"]}
+    common = {"fert": fert.get("fert_name") or "", "application": fert.get("label") or "",
+              "term": fert.get("term") or "", "width_m": mz["width_m"]}
+    feats = []
+    for k, g in mz["features"]:
+        if k not in dose:
+            continue
+        feats.append({"type": "Feature", "geometry": mapping(g),
+                      "properties": dict(common, zone=k, label=ym.ZONE_LABELS[k - 1],
+                                         color=ym.ZONE_COLORS[k - 1], rate_kg_ha=dose[k])})
+    p = os.path.join(analysis_dir, "obrys.wkt")
+    if os.path.exists(p) and fert.get("edge_dose_kg_ha") is not None:
+        with open(p, encoding="utf-8") as fh:
+            field = shapely_wkt.loads(fh.read())
+        edge = field.difference(unary_union([g for _, g in mz["features"]])).buffer(0)
+        if not edge.is_empty and wg.area_ha(edge) >= EDGE_MIN_HA:
+            feats.append({"type": "Feature", "geometry": mapping(edge),
+                          "properties": dict(common, zone=0, label=EDGE_LABEL, color="#9e9e9e",
+                                             rate_kg_ha=fert["edge_dose_kg_ha"])})
+    return {"type": "FeatureCollection", "features": feats}
+
+
+# --------------------------------------------------------------------------
+# Kontrole pola: różne uprawy w obrysie + przydatność do zmiennej dawki
+# --------------------------------------------------------------------------
+#
+# 1) Różne uprawy w obrysie. Analiza zakłada jedną uprawę na całym polu
+#    w danym roku (okno sezonu wg uprawy). Gdy obrys obejmuje dwie działki
+#    z innym płodozmianem (test „Test 1" z raportem Syngenty, 2026-11-16:
+#    wschodni pas ~2 ha ze zbożem, reszta kukurydza), część „inna" wypada
+#    jako bardzo słaba strefa, choć to nie gleba, tylko inny termin wegetacji.
+#    Wykrywamy to fenologią: dla każdego piksela mediana NDVI wiosną (IV–V)
+#    minus latem (VII–VIII). Ozime/rzepak ≈ +0,5, kukurydza/burak ≈ −0,6.
+#    Piksel „inny" w danym roku: |różnica − mediana pola| > 0,3. Obszar
+#    „inny" w ≥ 2 latach, zwarty (≥ 0,3 ha i ≥ 5% pola) = inna uprawa.
+#    Na 3 działkach LENs bez takiego problemu: max 0,08 ha rozproszonych
+#    pikseli (brak alarmu); na „Test 1": ~3 ha w 4 z 5 lat.
+# 2) Przydatność do zmiennej dawki (jak kwadranty „zmienność × spójność"):
+#    kontrast = CV mapy średniej z lat [%], spójność = średnia korelacja
+#    rang map z poszczególnych lat (czy słabe/mocne miejsca są co roku
+#    tam samo). Progi dobrane na 5 analizach z testów na żywo.
+
+EVALSCRIPT_PHENO = """//VERSION=3
+// PHENO: mediana NDVI wiosną (IV–V) i latem (VII–VIII) z czystych scen.
+// Wyjście FLOAT32: [NDVI_wiosna, NDVI_lato, n_wiosna, n_lato]
+function setup() {
+  return {
+    input: [{ bands: ["B04", "B08", "SCL", "dataMask"] }],
+    output: { id: "default", bands: 4, sampleType: "FLOAT32" },
+    mosaicking: "ORBIT"
+  };
+}
+const BAD = [0, 1, 3, 8, 9, 10, 11];
+function med(a) {
+  if (!a.length) return NaN;
+  a.sort((x, y) => x - y);
+  const m = Math.floor(a.length / 2);
+  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+}
+function evaluatePixel(samples, scenes) {
+  const sp = [], su = [];
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if (s.dataMask !== 1 || BAD.indexOf(s.SCL) !== -1) continue;
+    const mo = new Date(scenes.orbits[i].dateFrom).getUTCMonth() + 1;
+    const v = (s.B08 - s.B04) / (s.B08 + s.B04 + 1e-9);
+    if (mo >= 4 && mo <= 5) sp.push(v); else if (mo >= 7 && mo <= 8) su.push(v);
+  }
+  return [med(sp), med(su), sp.length, su.length];
+}
+"""
+PHENO_DIFF = 0.30
+MIXED_MIN_YEARS = 2
+MIXED_MIN_HA = 0.3
+MIXED_MIN_SHARE = 0.05
+MIXED_FILE = "inna_uprawa.geojson"
+SPLIT_BUFFER_M = 15.0          # odstęp od części z inną uprawą przy podziale pola
+SPLIT_MIN_HA = 0.5
+
+CONTRAST_LOW, CONTRAST_HIGH = 8.0, 12.0      # CV mapy średniej [%]
+CONSIST_LOW, CONSIST_HIGH = 0.3, 0.5         # średnia korelacja rang map rocznych
+VERDICTS = ("split", "uniform", "investigate", "vra", "unknown")
+
+
+def fetch_pheno(geom_4326, year: int):
+    """Fenologia jednego roku (4 pasma, ta sama siatka co mapy MVI)."""
+    return ym.fetch_mvi_raster(geom_4326, date(int(year), 4, 1), date(int(year), 8, 31),
+                               evalscript=EVALSCRIPT_PHENO)
+
+
+def detect_mixed_crops(phenos: dict, inside, px_ha: float):
+    """phenos: {rok: tablica 4×H×W z EVALSCRIPT_PHENO}. Zwraca (maska obszaru
+    z inną uprawą albo None, info {checked_years, area_ha?, share_pct?, years?})."""
+    import numpy as np
+    from rasterio.features import sieve
+    cnt, per_year = None, {}
+    for y in sorted(phenos):
+        arr = phenos[y]
+        sp, su = arr[0], arr[1]
+        ok = inside & np.isfinite(sp) & np.isfinite(su)
+        if ok.sum() < 10:
+            continue
+        d = sp - su
+        med = float(np.median(d[ok]))
+        odd = ok & (np.abs(d - med) > PHENO_DIFF)
+        per_year[int(y)] = odd
+        cnt = odd.astype("int16") if cnt is None else cnt + odd
+    info = {"checked_years": sorted(per_year)}
+    if cnt is None:
+        return None, info
+    flag = (cnt >= MIXED_MIN_YEARS) & inside
+    if flag.sum() > 0.5 * inside.sum():              # „inna" = mniejsza część pola
+        flag = inside & ~flag
+    if flag.any():
+        min_px = max(2, int(round(MIXED_MIN_HA / px_ha)))
+        flag = sieve(flag.astype("uint8"), size=min_px, mask=inside).astype(bool) & inside
+    n_in = max(1, int(inside.sum()))
+    area, share = float(flag.sum()) * px_ha, float(flag.sum()) / n_in
+    if area < MIXED_MIN_HA or share < MIXED_MIN_SHARE:
+        return None, info
+    years = [y for y, odd in per_year.items() if odd[flag].mean() > 0.5]
+    info.update(area_ha=round(area, 2), share_pct=round(100.0 * share, 1), years=years)
+    return flag, info
+
+
+def write_mixed_geojson(out_dir: str, mask, transform, field=None):
+    """Obszar z inną uprawą jako gładkie poligony (inna_uprawa.geojson)."""
+    import raster_smooth as rs
+    from shapely.geometry import mapping
+    g = rs.generalize_zones(mask.astype("uint8"), transform, field, smooth_r_m=5.0, simplify_m=3.0)
+    gj = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "geometry": mapping(geom), "properties": {"label": "inna uprawa"}}
+        for _, geom in g["features"]]}
+    with open(os.path.join(out_dir, MIXED_FILE), "w", encoding="utf-8") as f:
+        json.dump(gj, f)
+    return gj
+
+
+def vra_suitability(rel_maps: list, valid, exclude=None, mixed: bool = False) -> dict:
+    """Kontrast × spójność -> werdykt: split (najpierw podziel pole),
+    uniform (stała dawka wystarczy), investigate (najpierw zbadaj przyczynę —
+    słabe miejsca co roku gdzie indziej), vra (zmienna dawka ma sens).
+    Liczone bez obszaru z inną uprawą (exclude), każdy rok znormalizowany
+    do średniej z tego samego obszaru."""
+    import numpy as np
+    out = {"verdict": "unknown", "contrast_cv_pct": None, "consistency_r": None,
+           "n_years": len(rel_maps), "mixed": bool(mixed)}
+    if len(rel_maps) < 2:
+        return dict(out, verdict="split" if mixed else "unknown")
+    M = np.array(rel_maps, dtype="float64")
+    m = valid & np.all(np.isfinite(M), axis=0)
+    if exclude is not None:
+        m &= ~exclude
+    if m.sum() < 20:
+        return dict(out, verdict="split" if mixed else "unknown")
+    X = M[:, m]
+    X = X / X.mean(axis=1, keepdims=True)
+    mean = X.mean(axis=0)
+    contrast = 100.0 * float(mean.std() / mean.mean())
+    R = np.argsort(np.argsort(X, axis=1), axis=1).astype("float64")
+    rs_ = [float(np.corrcoef(R[i], R[j])[0, 1]) for i in range(len(R)) for j in range(i + 1, len(R))]
+    consistency = float(np.nanmean(rs_))
+    lvl = lambda v, lo, hi: "low" if v < lo else ("high" if v >= hi else "medium")
+    if mixed:
+        verdict = "split"
+    elif contrast < CONTRAST_LOW:
+        verdict = "uniform"
+    elif consistency < CONSIST_LOW:
+        verdict = "investigate"
+    else:
+        verdict = "vra"
+    strong = contrast >= CONTRAST_HIGH and consistency >= CONSIST_HIGH
+    return dict(out, verdict=verdict, contrast_cv_pct=round(contrast, 1),
+                consistency_r=round(consistency, 2),
+                contrast_level=lvl(contrast, CONTRAST_LOW, CONTRAST_HIGH),
+                consistency_level=lvl(consistency, CONSIST_LOW, CONSIST_HIGH),
+                strength="strong" if verdict == "vra" and strong else ("moderate" if verdict == "vra" else None),
+                analysed_ha=round(int(m.sum()) * (ym.PIXEL_M * ym.PIXEL_M) / 10000.0, 2))
+
+
+def _read_year_maps(analysis_dir: str):
+    import glob
+    import rasterio
+    maps, years, tr, shape = [], [], None, None
+    for p in sorted(glob.glob(os.path.join(analysis_dir, "rel_[0-9][0-9][0-9][0-9].tif"))):
+        with rasterio.open(p) as ds:
+            maps.append(ds.read(1))
+            tr, shape = ds.transform, ds.shape
+        years.append(int(os.path.basename(p)[4:8]))
+    return maps, years, tr, shape
+
+
+def _mixed_mask_from_file(analysis_dir: str, shape, transform):
+    p = os.path.join(analysis_dir, MIXED_FILE)
+    if not os.path.exists(p):
+        return None
+    from rasterio.features import rasterize
+    from shapely.geometry import shape as _shape
+    with open(p, encoding="utf-8") as f:
+        feats = json.load(f)["features"]
+    if not feats:
+        return None
+    return rasterize([(_shape(ft["geometry"]), 1) for ft in feats], out_shape=shape,
+                     transform=transform, fill=0, dtype="uint8").astype(bool)
+
+
+def suitability_from_files(analysis_dir: str, stats: Optional[dict] = None) -> Optional[dict]:
+    """Ocena przydatności dla zapisanej analizy — z rel_RRRR.tif, bez sieci
+    (analizy sprzed tej funkcji)."""
+    import numpy as np
+    maps, years, tr, shape = _read_year_maps(analysis_dir)
+    if len(maps) < 2:
+        return None
+    valid = np.all(np.isfinite(np.array(maps)), axis=0)
+    mixed = _mixed_mask_from_file(analysis_dir, shape, tr)
+    flagged = bool((stats or {}).get("mixed_crops", {}).get("area_ha")) or mixed is not None
+    return vra_suitability(maps, valid, exclude=mixed, mixed=flagged)
+
+
+def check_field(analysis_dir: str, geom_4326, years: list) -> tuple:
+    """Kontrola różnych upraw (zapytania fenologii, 1 na rok) + ocena
+    przydatności dla zapisanej analizy. Zwraca (mixed_info, suitability)."""
+    import numpy as np
+    import water_stress
+    maps, map_years, tr, shape = _read_year_maps(analysis_dir)
+    if not maps:
+        raise ValueError("Brak map z poszczególnych lat — najpierw policz analizę.")
+    inner = water_stress.inner_buffer_utm(geom_4326, ym.EDGE_BUFFER_M)
+    inside = ym.field_mask(inner, shape, tr)
+    full = ym.field_mask(geom_4326, shape, tr)
+    if inside.sum() < 0.5 * full.sum():
+        inside = full
+    phenos = {}
+    for y in (years or map_years):
+        arr, _, _ = fetch_pheno(geom_4326, y)
+        if arr.shape[1:] == tuple(shape):
+            phenos[int(y)] = arr
+    px_ha = (ym.PIXEL_M * ym.PIXEL_M) / 10000.0
+    mask, info = detect_mixed_crops(phenos, inside, px_ha)
+    p = os.path.join(analysis_dir, MIXED_FILE)
+    if mask is not None:
+        write_mixed_geojson(analysis_dir, mask, tr, geom_4326)
+    elif os.path.exists(p):
+        os.remove(p)
+    valid = np.all(np.isfinite(np.array(maps)), axis=0)
+    return info, vra_suitability(maps, valid, exclude=mask, mixed=mask is not None)
+
+
+def split_geometry(analysis_dir: str, field):
+    """Obrys pola bez części z inną uprawą (+ odstęp SPLIT_BUFFER_M), tylko
+    kawałki ≥ SPLIT_MIN_HA — do nowej analizy „bez tej części"."""
+    import numpy as np
+    from shapely.geometry import shape as _shape
+    from shapely.ops import transform as sh_transform, unary_union
+    import water_geometry as wg
+    p = os.path.join(analysis_dir, MIXED_FILE)
+    if not os.path.exists(p):
+        raise ValueError("W tej analizie nie wykryto części z inną uprawą.")
+    with open(p, encoding="utf-8") as f:
+        mixed = unary_union([_shape(ft["geometry"]) for ft in json.load(f)["features"]])
+    lat0 = field.centroid.y
+    kx, ky = _M_PER_DEG * max(0.2, math.cos(math.radians(lat0))), _M_PER_DEG
+    to_m = lambda x, y, z=None: (np.asarray(x) * kx, np.asarray(y) * ky)
+    from_m = lambda x, y, z=None: (np.asarray(x) / kx, np.asarray(y) / ky)
+    rest = sh_transform(to_m, field).difference(sh_transform(to_m, mixed).buffer(SPLIT_BUFFER_M)).buffer(0)
+    parts = [g for g in getattr(rest, "geoms", [rest])
+             if g.geom_type == "Polygon" and g.area >= SPLIT_MIN_HA * 10000.0]
+    if not parts:
+        raise ValueError("Po odjęciu części z inną uprawą nie zostaje fragment ≥ 0,5 ha.")
+    geom = sh_transform(from_m, unary_union(parts))
+    return geom, wg.area_ha(geom)
+
+
+def fert_slug(name, idx):
+    """Krótka nazwa pliku z nazwy nawozu: 'Polifoska 6 (NPK 6-20-30)' -> 'polifoska_6_npk_6_20_30'."""
+    import unicodedata
+    base = _ascii(name)
+    slug = re.sub(r"[^a-z0-9]+", "_", base.lower()).strip("_")[:40]
+    return slug or f"nawoz{idx}"
 
 
 _WGS84_PRJ = ('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,'
               '298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]')
 
 
-def prescription_shapefile_zip(prescription_gj: dict, out_zip_path: str):
+def prescription_shapefile_zip(prescription_gj: dict, out_zip_path: str, arcname: str = None):
     """Zapisuje mapę aplikacyjną jako Shapefile (ZIP: shp/shx/dbf/prj, WGS84).
-    Atrybuty: ZONE, LABEL, RATE (kg/ha) — czytane przez terminale maszyn."""
+    Atrybuty: ZONE, LABEL, RATE (kg/ha) — czytane przez terminale maszyn.
+    `arcname` — nazwa plików wewnątrz ZIP-a (np. slug nawozu, widoczny
+    w terminalu); domyślnie nazwa ZIP-a."""
     import shapefile                      # pyshp
     base = out_zip_path[:-4] if out_zip_path.lower().endswith(".zip") else out_zip_path
     w = shapefile.Writer(base, shapeType=shapefile.POLYGON)
     w.field("ZONE", "N", decimal=0)
     w.field("LABEL", "C", size=32)
     w.field("RATE", "N", decimal=1)
+    w.field("PRODUCT", "C", size=40)
     for ft in prescription_gj["features"]:
-        geom, pr = ft["geometry"], ft["properties"]
-        polys = geom["coordinates"] if geom["type"] == "Polygon" else [p for mp in geom["coordinates"] for p in mp]
-        # shapefile: ringi zewnętrzne CW, dziury CCW — pyshp .poly() przyjmuje listę ringów
-        rings = [[list(pt) for pt in ring] for ring in polys]
+        pr = ft["properties"]
+        # Shapefile: obwód zewnętrzny ZGODNIE z ruchem wskazówek zegara, dziury
+        # przeciwnie (odwrotnie niż GeoJSON). Bez tego (test na żywo 2026-11-14)
+        # wszystkie strefy zapisywały się jako same "dziury" — terminal/GIS
+        # może je odrzucić i nie dać dawki. orient(sign=-1) = zewnętrzny CW.
+        from shapely.geometry import shape as _shape
+        from shapely.geometry.polygon import orient
+        g = _shape(ft["geometry"]).buffer(0)
+        rings = []
+        for poly in getattr(g, "geoms", [g]):
+            if poly.geom_type != "Polygon" or poly.is_empty:
+                continue
+            poly = orient(poly, sign=-1.0)
+            rings.append([list(pt) for pt in poly.exterior.coords])
+            rings += [[list(pt) for pt in r.coords] for r in poly.interiors]
+        if not rings:
+            continue
         w.poly(rings)
-        w.record(pr["zone"], pr.get("label") or "", pr["rate_kg_ha"])
+        w.record(pr["zone"], pr.get("label") or "", pr["rate_kg_ha"], _ascii(pr.get("fert"))[:40])
     w.close()
     with open(base + ".prj", "w") as f:
         f.write(_WGS84_PRJ)
+    inner = arcname or os.path.basename(base)
     with zipfile.ZipFile(out_zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for ext in (".shp", ".shx", ".dbf", ".prj"):
-            zf.write(base + ext, os.path.basename(base) + ext)
+            zf.write(base + ext, inner + ext)
     for ext in (".shp", ".shx", ".dbf", ".prj"):
         try:
             os.remove(base + ext)
         except OSError:
             pass
     return out_zip_path
+
+
+# --------------------------------------------------------------------------
+# Plan nawożenia: skład nawozów, suma składników, pakiet plików
+# --------------------------------------------------------------------------
+
+def _ascii(text) -> str:
+    import unicodedata
+    # "ł"/"Ł" nie rozkładają się w NFKD na literę + znak diakrytyczny — ręcznie
+    text = str(text or "").replace("ł", "l").replace("Ł", "L")
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+
+
+_NUM = r"(\d+(?:\.\d+)?)"
+
+
+def parse_composition(name) -> Optional[dict]:
+    """Zawartość składników [%] z nazwy nawozu: 'NPK 6-20-30', 'NP 18-46',
+    '46% N', '40% P2O5', '60% K2O', '(13% N + 46% K2O)'. Nie rozpoznano -> None
+    (np. wapno, kizeryt — bez N/P/K w nazwie)."""
+    if not name:
+        return None
+    t = str(name).replace(",", ".")
+    m = re.search(r"\bNPK\s*" + _NUM + r"\s*-\s*" + _NUM + r"\s*-\s*" + _NUM, t, re.I)
+    if m:
+        return {"n": float(m.group(1)), "p2o5": float(m.group(2)), "k2o": float(m.group(3))}
+    m = re.search(r"\bNP\s*" + _NUM + r"\s*-\s*" + _NUM, t, re.I)
+    if m:
+        return {"n": float(m.group(1)), "p2o5": float(m.group(2)), "k2o": 0.0}
+    out = {}
+    for key, pat in (("n", _NUM + r"\s*%\s*N\b"), ("p2o5", _NUM + r"\s*%\s*P2O5"),
+                     ("k2o", _NUM + r"\s*%\s*K2O")):
+        mm = re.search(pat, t, re.I)
+        if mm:
+            out[key] = float(mm.group(1))
+    if not out:
+        return None
+    return {"n": out.get("n", 0.0), "p2o5": out.get("p2o5", 0.0), "k2o": out.get("k2o", 0.0)}
+
+
+def plan_nutrients(ferts: list) -> Optional[dict]:
+    """Czyste składniki [kg/ha] per strefa, zsumowane po zabiegach planu,
+    których skład udało się odczytać z nazwy nawozu."""
+    used, rows = [], {}
+    for f in ferts:
+        comp = f.get("composition") or parse_composition(f.get("fert_name"))
+        if not comp:
+            continue
+        used.append(f.get("idx"))
+        for z in f["zones"]:
+            r = rows.setdefault(z["zone"], {"zone": z["zone"], "label": z["label"], "color": z["color"],
+                                            "area_ha": z["area_ha"], "n": 0.0, "p2o5": 0.0, "k2o": 0.0})
+            for k in ("n", "p2o5", "k2o"):
+                r[k] += z["dose_kg_ha"] * comp.get(k, 0.0) / 100.0
+    if not used:
+        return None
+    zones = []
+    for k in sorted(rows):
+        r = rows[k]
+        zones.append(dict(r, n=round(r["n"], 1), p2o5=round(r["p2o5"], 1), k2o=round(r["k2o"], 1)))
+    area = sum(z["area_ha"] for z in zones) or 1.0
+    avg = {k: round(sum(z[k] * z["area_ha"] for z in zones) / area, 1) for k in ("n", "p2o5", "k2o")}
+    skipped = [f.get("idx") for f in ferts if f.get("idx") not in used]
+    return {"apps_used": used, "apps_skipped": skipped, "zones": zones, "field_avg": avg}
+
+
+def app_file_stem(fert: dict) -> str:
+    """Nazwa pliku/warstwy zabiegu dla terminala: '01_n1_ruszenie_wegetacji'."""
+    idx = int(fert.get("idx") or 1)
+    return f"{idx:02d}_" + fert_slug(fert.get("label") or fert.get("fert_name"), idx)[:32]
+
+
+def plan_bundle_zip(analysis_dir: str, ferts: list, out_path: str, report_pdf: Optional[str] = None):
+    """Pakiet do pobrania jednym kliknięciem: dla każdego zabiegu folder
+    z plikami SHP (shp/shx/dbf/prj) i GeoJSON, plus raport PDF i strefy."""
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as out:
+        if report_pdf and os.path.exists(report_pdf):
+            out.write(report_pdf, "raport.pdf")
+        sg = os.path.join(analysis_dir, "strefy.geojson")
+        if os.path.exists(sg):
+            out.write(sg, "strefy.geojson")
+        for f in ferts:
+            i, stem = f["idx"], app_file_stem(f)
+            shp = os.path.join(analysis_dir, f"dawki_{i}_shp.zip")
+            if os.path.exists(shp):
+                with zipfile.ZipFile(shp) as zin:
+                    for n in zin.namelist():
+                        out.writestr(f"{stem}/{n}", zin.read(n))
+            gj = os.path.join(analysis_dir, f"dawki_{i}.geojson")
+            if os.path.exists(gj):
+                out.write(gj, f"{stem}/{stem}.geojson")
+    return out_path

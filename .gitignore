@@ -53,3 +53,5 @@ Thumbs.db
 .pytest_cache/
 htmlcov/
 .coverage
+teren_obszary/
+certyfikat/

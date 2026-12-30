@@ -76,6 +76,8 @@ def test_okno_sezonu_dla_upraw():
     assert ym.crop_window("Kukurydza", 2026) == (date(2026, 6, 1), date(2026, 9, 15))
     assert ym.crop_window("pszenica", 2025)[1] == date(2025, 6, 30)
     assert ym.crop_window("egzotyczna", 2026) == (date(2026, 6, 1), date(2026, 9, 15))
+    assert ym.crop_window("Cebula", 2026) == (date(2026, 6, 1), date(2026, 7, 31))
+    assert ym.crop_window("pomidor", 2025) == (date(2025, 7, 1), date(2025, 8, 31))
 
 
 @pytest.fixture
@@ -157,3 +159,60 @@ def test_nakladka_bez_ostrzezen_przy_nan():
         warnings.simplefilter("error")
         png = ym.overlay_png(yld, np.isfinite(yld), 8.0)
     assert png[:4] == b"\x89PNG"
+
+
+# --------------------------- wygładzone mapy w aplikacji ---------------------------
+
+def _png(data_or_path):
+    from PIL import Image
+    import io as _io
+    im = Image.open(_io.BytesIO(data_or_path) if isinstance(data_or_path, bytes) else data_or_path)
+    im.load()
+    return im
+
+
+def test_gladka_nakladka_wysoka_rozdzielczosc_i_przyciecie_do_pola():
+    import warnings
+    import raster_smooth as rs
+    from rasterio.transform import from_bounds
+    from shapely.geometry import Polygon
+    rel = np.linspace(0.8, 1.2, 28)[None, :].repeat(30, 0).astype("float32")
+    rel[:2, :] = np.nan                                       # pas bez danych
+    tr = from_bounds(17.0, 51.1, 17.004, 51.1027, 28, 30)
+    tri = Polygon([(17.0, 51.1), (17.004, 51.1), (17.004, 51.1027)])   # pole = trójkąt
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)          # NaN nie może sypać ostrzeżeniami
+        png = rs.overlay_png(rel, tr, tri)
+    im = _png(png)
+    assert im.info.get("poplon-smooth") == rs.OVERLAY_TAG
+    assert im.size[0] >= 28 * 8 and im.size[0] / im.size[1] == pytest.approx(28 / 30, rel=0.02)
+    a = np.asarray(im)[..., 3]
+    h, w = a.shape
+    assert a[h // 8, w // 8] == 0                              # poza trójkątem — przezroczyste
+    assert a[int(h * 0.85), int(w * 0.85)] > 150               # w polu — kolor
+    assert a[:h // 20, :].max() == 0                           # wiersze bez danych — przezroczyste
+
+
+def test_api_mapa_plonu_gladka_nakladka_i_strefy(app_client, tmp_path, monkeypatch, fake_process_api):
+    import raster_smooth as rs
+    monkeypatch.setattr(ym, "YIELD_MAPS_DIR", str(tmp_path))
+    mid = app_client.post("/api/yield/mvi", json={"geometry_wkt": SQ_WKT, "crop_type": "kukurydza",
+                                                  "season_year": 2026, "reported_yield_t_ha": 10.2}).json()["id"]
+    d = tmp_path / str(mid)
+    m = app_client.get(f"/api/yield/map/{mid}").json()
+    raw_zones = {f["properties"]["zone"] for f in m["zones_geojson"]["features"]}
+    view_zones = {f["properties"]["zone"] for f in m["zones_view_geojson"]["features"]}
+    assert view_zones and view_zones <= raw_zones
+    im = _png(app_client.get(f"/api/yield/map/{mid}/overlay.png").content)
+    assert im.info.get("poplon-smooth") == rs.OVERLAY_TAG and im.size[0] > 100
+    # stara mapa (sprzed zmiany): pikselowa nakładka i brak strefy_widok.geojson -> uzupełniane raz
+    import rasterio
+    with rasterio.open(d / "plon_mvi.tif") as ds:
+        y = ds.read(1)
+    (d / "nakladka.png").write_bytes(ym.overlay_png(y, np.isfinite(y), 10.2))
+    (d / ym.ZONES_VIEW).unlink()
+    assert _png(str(d / "nakladka.png")).size == (y.shape[1], y.shape[0])
+    im = _png(app_client.get(f"/api/yield/map/{mid}/overlay.png").content)
+    assert im.info.get("poplon-smooth") == rs.OVERLAY_TAG and im.size[0] > y.shape[1]
+    assert app_client.get(f"/api/yield/map/{mid}").json()["zones_view_geojson"]["features"]
+    assert (d / ym.ZONES_VIEW).exists()

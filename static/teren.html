@@ -1,0 +1,1446 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1C3A0E">
+<title>Teren: przejezdność</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--ink:#1C3A0E;--muted:#5C6B55;--line:#DCE3D3;--bg:#fff;--soft:#F3F6EF;--go:#2e9e44;--ca:#f2b72e;--ng:#d7301f;--fr:#2b7bba}
+body{--sheet:40vh}body.big{--sheet:78vh}body.min{--sheet:150px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--soft)}
+#map{position:absolute;top:0;left:0;right:0;bottom:calc(var(--sheet) - 16px)}
+button,select,input{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 11px;cursor:pointer}
+button.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+button.link{border:0;background:none;padding:0;color:var(--fr);text-decoration:underline}
+input,select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;width:100%;background:#fff}
+.muted{color:var(--muted);font-size:12.5px}
+.note{background:#fff8e1;border:1px solid #f0dfa0;border-radius:8px;padding:6px 9px;font-size:12px;margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.row>*{flex:0 0 auto}.row .grow{flex:1 1 auto}
+.st{display:inline-block;font-weight:600;font-size:11.5px;padding:1px 7px;border-radius:5px;color:#fff}
+.GO{background:var(--go)}.CAUTION{background:var(--ca);color:#3a2b00}.NO-GO{background:var(--ng)}.NONE{background:#888}
+/* górny pasek */
+#top{position:absolute;z-index:950;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));background:#fff;border-radius:14px;padding:8px 10px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+#areaBtn{border:0;padding:2px 0;display:flex;gap:6px;align-items:center;font-weight:600;font-size:15px;background:none;width:100%;text-align:left}
+#areaBtn .chev{margin-left:auto;color:var(--muted);font-weight:400}
+#chips{display:flex;gap:6px;overflow-x:auto;margin-top:7px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border-radius:99px;padding:4px 11px;font-size:13px;white-space:nowrap}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+/* przyciski na mapie */
+#fab{position:absolute;z-index:850;right:10px;display:flex;flex-direction:column;gap:8px}
+#fab button{width:42px;height:42px;padding:0;border-radius:12px;font-size:19px;box-shadow:0 1px 6px rgba(0,0,0,.18)}
+#fab button.on{background:var(--fr);color:#fff;border-color:var(--fr)}
+#badge{position:absolute;z-index:850;left:10px;background:#fff;border-radius:9px;padding:3px 9px;font-size:12px;box-shadow:0 1px 6px rgba(0,0,0,.15)}
+#hint{position:absolute;z-index:860;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:6px 8px 6px 12px;font-size:13px;display:none;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;text-align:center;max-width:min(92vw,640px)}
+#hint button{border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:8px;padding:3px 8px;font-size:12.5px}
+#map.drawing,#map.drawing .leaflet-interactive{cursor:crosshair !important}
+.leaflet-div-icon.draft-pin{background:transparent;border:none}
+.draft-pin b{display:flex;width:32px;height:32px;align-items:center;justify-content:center;background:#1C3A0E;color:#fff;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 3px #1C3A0E,0 2px 8px rgba(0,0,0,.45);font:700 15px/1 system-ui,sans-serif}
+.draft-tip{background:#1C3A0E;color:#fff;border:0;border-radius:8px;font-weight:700;box-shadow:0 1px 6px rgba(0,0,0,.35);padding:3px 8px}
+.draft-tip:before{display:none}
+/* panel dolny */
+#sheet{position:absolute;z-index:900;left:0;right:0;bottom:0;height:var(--sheet);background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -2px 12px rgba(0,0,0,.15);display:flex;flex-direction:column;transition:height .2s;padding-bottom:env(safe-area-inset-bottom)}
+#grip{height:18px;display:flex;justify-content:center;align-items:center;cursor:pointer;flex:0 0 auto}
+#grip:before{content:"";width:42px;height:4px;border-radius:2px;background:#cfd6c8}
+#days{display:flex;gap:3px;padding:0 10px;flex:0 0 auto}
+.day{flex:1;border:0;border-radius:6px;padding:2px 0 3px;min-width:0;font-size:11px;line-height:1.15;color:#fff;text-align:center}
+.day b{display:block;font-size:12.5px}
+.day.sel{outline:2.5px solid var(--ink);outline-offset:1px}
+.day.c0{background:var(--go)}.day.c1{background:var(--ca);color:#3a2b00}.day.c2{background:var(--ng)}.day.cf{background:var(--fr)}.day.cn{background:#aab3a3}
+#body{flex:1 1 auto;overflow:auto;padding:6px 14px 10px}
+#tabs{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);flex:0 0 auto}
+#tabs button{border:0;border-radius:0;background:none;padding:7px 0 8px;font-size:11.5px;color:var(--muted)}
+#tabs button i{display:block;font-style:normal;font-size:18px;line-height:1.1}
+#tabs button.on{color:var(--fr)}
+.pane{display:none}.pane.on{display:block}
+h3{font-size:14px;margin:8px 0 6px}
+.stack{display:flex;height:12px;border-radius:6px;overflow:hidden;background:#eee;margin:6px 0 3px}
+.stack div{height:100%}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+td,th{padding:4px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.why{background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:8px}
+.why ul{margin:4px 0 0;padding-left:18px}
+.fw label{display:block;font-size:12.5px;margin-top:7px}
+.fw .chk{display:flex;gap:6px;align-items:center}.fw .chk input{width:auto}
+/* menu obszaru i warstw */
+.panel{position:absolute;z-index:1000;inset:0;background:rgba(20,30,15,.35);display:none}
+.panel.on{display:block}
+.panel>div{position:absolute;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));max-height:calc(100% - 16px);overflow:auto;background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 4px 20px rgba(0,0,0,.25)}
+#ovw>div{right:8px;width:auto;bottom:8px}
+.allLab{font-size:11px;padding:1px 5px;font-weight:600}
+.ovgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-top:8px}
+.ovc{border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;background:#fff}
+.ovc .mini{height:190px;background:#eef}
+.ovc .inf{padding:6px 9px 8px}
+.area{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:7px;cursor:pointer}
+.area.sel{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.bar{height:5px;background:#e8ede1;border-radius:3px;overflow:hidden;margin-top:5px}.bar>div{height:100%;background:var(--go)}
+.close{float:right;border:0;font-size:20px;padding:0 4px;background:none}
+.lay label{display:flex;gap:8px;align-items:center;margin:5px 0}.lay input[type=checkbox],.lay input[type=radio]{width:auto}
+.seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}.seg button{flex:1;border:0;border-radius:0}.seg button.on{background:var(--ink);color:#fff}
+.legend span{display:inline-block;width:11px;height:11px;border-radius:2px;margin:0 3px 0 8px;vertical-align:-1px}
+.pin{background:var(--ink);color:#fff;border-radius:10px;padding:1px 6px;font-size:11px;font-weight:600;white-space:nowrap}
+.pin.done{background:#8a9884}
+.leaflet-div-icon.xing-wrap{background:transparent;border:none}
+.xing{position:relative;width:26px;height:26px;display:flex;align-items:center;justify-content:center;background:#fff;color:#0e4d78;border:2px solid #0e4d78;border-radius:99px;box-shadow:0 1px 4px rgba(20,40,10,.35)}
+.xing svg{display:block;width:18px;height:18px}
+.xing span{position:absolute;left:30px;top:50%;transform:translateY(-50%);background:#fff;color:#0e4d78;border:2px solid #0e4d78;border-radius:99px;padding:4px 7px;font:700 11px/1 system-ui,sans-serif;white-space:nowrap;box-shadow:0 1px 4px rgba(20,40,10,.35)}
+.xing.river{background:#0e4d78;color:#fff;border-color:#083656}
+.xing.river span{background:#0e4d78;color:#fff;border-color:#083656}
+.xing.brod{border-style:dashed}
+.xing.dot{width:16px;height:16px}
+.xing.dot svg{width:11px;height:11px}
+.leaflet-div-icon.rtend-wrap{background:transparent;border:none}
+.rtend{width:28px;height:28px;border-radius:50%;background:#1C3A0E;color:#fff;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font:700 14px/1 system-ui,sans-serif;box-shadow:0 1px 4px rgba(20,40,10,.4)}
+@media (min-width:900px){
+  #sheet{top:0;bottom:0;right:auto;width:390px;height:auto;border-radius:0;box-shadow:2px 0 10px rgba(0,0,0,.12)}
+  #grip{display:none}
+  #chips{flex-wrap:wrap}
+  #top{right:auto;width:374px;left:8px}
+  #map{left:390px;bottom:0}
+  #fab{top:16px}
+  #badge{left:400px;top:12px}
+  .panel>div{width:420px;right:auto}
+}
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div id="top">
+  <button id="areaBtn"><span>&#9776;</span><span id="areaName">Wybierz obszar</span><span class="chev">&#9662;</span></button>
+  <div id="chips"></div>
+</div>
+<div id="badge" hidden></div>
+<div id="hint"><span id="hintTxt"></span><button type="button" id="drawUndo" hidden>Cofnij</button><button type="button" id="drawClose" hidden>Zamknij</button><button type="button" id="drawCancel" hidden>Anuluj</button></div>
+<div id="fab">
+  <button id="layBtn" title="Warstwy i podkład" aria-label="Warstwy">&#9783;</button>
+  <button id="gpsBtn" title="Moja pozycja" aria-label="Moja pozycja">&#8982;</button>
+</div>
+
+<div id="sheet">
+  <div id="grip" title="Rozwiń / zwiń"></div>
+  <div id="days"></div>
+  <input id="custDate" type="date" style="position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;left:50%;top:40px">
+  <div id="body">
+    <div class="pane on" id="p-mapa"><div class="seg" id="modeSeg" style="margin:2px 0 4px"><button data-v="strefy">Strefy NO-GO</button><button data-v="wjazd">Gdzie da się wjechać</button></div><div id="accBox"></div><div id="dayBox" class="muted">Wybierz obszar z menu u góry.</div><div id="whyBox"></div></div>
+    <div class="pane" id="p-trasa">
+      <div class="row"><button id="rtPick" class="pri">Wskaż start i cel</button><button id="rtGps">Start z mojej pozycji</button><button id="rtClear">Wyczyść</button></div>
+      <div class="row"><label class="grow">Pojazdów w kolumnie<input id="rtPass" type="number" min="1" max="50" value="1"></label>
+        <label class="grow">Szerokość korytarza<select id="rtWidth"><option value="">jeden pojazd</option><option value="40">40 m (roboczo)</option><option value="60">60 m</option><option value="100">100 m</option></select></label></div>
+      <label>Pewność przejazdu<select id="rtConf"><option value="">Najszybsza (bez zapasu)</option><option value="0.8">80% — omijaj miejsca z ryzykiem NO-GO powyżej 20%</option><option value="0.9">90% — powyżej 10%</option><option value="0.95">95% — powyżej 5%</option></select></label>
+      <div id="rtOut" class="muted">Pojazd i dzień jak na mapie. Las poza drogami i woda są nieprzejezdne.</div>
+    </div>
+    <div class="pane" id="p-pomiar">
+      <div class="row"><button id="fwNew" class="pri">Dodaj pomiar</button><button id="planBtn">Gdzie mierzyć?</button><a id="planGpx" class="muted" href="#" hidden>GPX</a><a id="fwCsv" class="muted" href="#">CSV</a></div>
+      <div id="navBox"></div>
+      <div id="fwForm" class="fw" hidden>
+        <div class="seg" id="fwKind"><button data-k="penetrometr" class="on">Penetrometr</button><button data-k="przejazd">Przejazd</button><button data-k="las">Las</button><button data-k="dukt">Dukt</button></div>
+        <div id="fwPos" class="muted" style="margin-top:8px">Pozycja: brak</div>
+        <div class="row"><button id="fwGps">Moja pozycja</button><button id="fwPick">Wskaż na mapie</button></div>
+        <label>Dzień<input id="fwDay" type="date"></label>
+        <div id="fwPen">
+          <div class="row"><select id="fwUnit" style="width:80px"><option>kPa</option><option>MPa</option><option>psi</option></select>
+          <input id="fwVals" class="grow" inputmode="decimal" placeholder="odczyty 0–15 cm, np. 850 920 780"></div>
+        </div>
+        <div id="fwDrive" hidden>
+          <label>Pojazd<select id="fwVeh"></select></label>
+          <label>Wynik<select id="fwRes"><option value="przejechal">Przejechał bez problemu</option><option value="z_trudem">Z trudem (buksowanie, głęboka koleina)</option><option value="zakopal">Zakopał się / nie dał rady</option></select></label>
+          <div class="row"><label class="grow">Przejazdy tym śladem<input id="fwPass" type="number" min="1" max="50" value="1"></label><label class="grow">Koleina [cm]<input id="fwRut" type="number" min="0" step="1"></label></div>
+        </div>
+        <div id="fwForest" hidden>
+          <label>Czy ciężki gąsienicowy przejedzie?<select id="fwFOcena"><option value="ciezki_przejedzie">Tak (drzewa do złamania, odstępy wystarczą)</option><option value="ciezki_z_trudem">Z trudem</option><option value="nieprzejezdny">Nie (grube pnie, gęsto)</option></select></label>
+          <div class="row"><label class="grow">Wysokość drzew [m]<input id="fwFH" type="number" min="0" max="60" step="1"></label><label class="grow">Pierśnica [cm]<input id="fwFD" type="number" min="0" max="200" step="1"></label><label class="grow">Odstęp pni [m]<input id="fwFS" type="number" min="0" max="50" step="0.5"></label></div>
+        </div>
+        <div id="fwTrack" hidden>
+          <label>Co jest na linii?<select id="fwTOcena"><option value="droga_gruntowa">Droga gruntowa, przejezdna</option><option value="przesieka_terenowym">Przesieka, tylko terenowym</option><option value="zarosniety">Zarośnięta, nieprzejezdna</option><option value="brak_duktu">Brak duktu (las)</option></select></label>
+          <div class="row"><label class="grow">Szerokość [m]<input id="fwTW" type="number" min="0" max="30" step="0.5"></label><label class="grow">Nawierzchnia<select id="fwTS"><option value="">—</option><option value="grunt">grunt</option><option value="szuter">szuter</option><option value="trawa">trawa</option><option value="bloto">błoto</option><option value="piasek">piasek</option></select></label></div>
+        </div>
+        <label class="chk"><input id="fwWater" type="checkbox"> woda na powierzchni</label>
+        <label class="chk"><input id="fwFrozen" type="checkbox"> grunt zamarznięty</label>
+        <label>Uwagi<input id="fwNote" maxlength="500"></label>
+        <label>Zdjęcie<input id="fwPhoto" type="file" accept="image/*" capture="environment"></label>
+        <div class="row"><button id="fwSave" class="pri">Zapisz</button><button id="fwCancel">Anuluj</button></div>
+      </div>
+      <div id="fwOut" class="muted"></div>
+      <div id="fwQueue" class="muted"></div>
+      <div id="planOut" class="muted"></div>
+      <div id="fwList" class="muted"></div>
+    </div>
+    <div class="pane" id="p-alerty"><div id="updBox" class="muted">Wybierz obszar.</div><div id="barBox" class="muted" style="margin-top:10px"></div><div class="row"><button id="updNow">Aktualizuj teraz</button></div></div>
+  </div>
+  <div id="tabs">
+    <button data-t="mapa" class="on"><i>&#9638;</i>Mapa</button>
+    <button data-t="trasa"><i>&#8605;</i>Trasa</button>
+    <button data-t="pomiar"><i>&#9881;</i>Pomiar</button>
+    <button data-t="alerty"><i>&#9888;</i>Alerty</button>
+  </div>
+</div>
+
+<div class="panel" id="ovw"><div>
+  <button class="close" data-close="ovw" aria-label="Zamknij">&times;</button>
+  <h3 style="margin-top:0">Wszystkie obszary – dziś</h3>
+  <div class="row" style="margin:4px 0"><label class="grow">Pojazd<select id="ovwVeh"></select></label></div>
+  <button id="allBtn2" class="pri">Pokaż wszystkie na mapie Polski</button>
+  <div class="muted">Kolory jak na mapie głównej: zielony GO, żółty CAUTION, czerwony NO-GO. Dotknij kafla, żeby otworzyć obszar.</div>
+  <div id="ovwGrid" class="ovgrid"></div>
+</div></div>
+<div class="panel" id="menu"><div>
+  <button class="close" data-close="menu" aria-label="Zamknij">&times;</button>
+  <h3>Obszary</h3>
+  <div class="row" style="margin:0 0 8px"><button id="allBtn" class="pri">Pokaż wszystkie na mapie Polski</button><button id="ovwBtn">Przegląd w kaflach</button></div>
+  <div id="areas" class="muted">Ładowanie…</div>
+  <h3>Nowy obszar</h3>
+  <div class="muted">Kolejne narożniki wielokąta, na końcu „Zamknij”. Ocena jest tylko w środku kształtu. Obszar dłuższy niż 50 km zostanie podzielony na kafle ok. 40 km, liczone po kolei (do 300 km).</div>
+  <div class="row"><input id="newName" class="grow" placeholder="Nazwa, np. Dolina Narewki"><button id="draw">Zaznacz</button></div>
+  <div id="selTools" hidden>
+    <h3 id="selTitle">Wybrany obszar</h3>
+    <div id="summary" class="muted"></div>
+    <h3>Kalibracja</h3>
+    <div id="calBox" class="muted"></div>
+    <h3>Obliczenia</h3>
+    <div class="row"><button id="dayRe">Przelicz z nową pogodą</button><button id="refresh">Przelicz od zera</button><button id="del">Usuń</button></div>
+  </div>
+  <div class="muted" style="margin-top:12px"><a href="/teren/stary">Poprzednia wersja strony</a> · <a href="/">aplikacja</a> · <button class="link" id="keyReset">zmień klucz operatora</button></div>
+</div></div>
+
+<div class="panel" id="layers"><div>
+  <button class="close" data-close="layers" aria-label="Zamknij">&times;</button>
+  <h3>Podkład</h3>
+  <div class="seg" id="baseSeg"><button data-b="osm" class="on">Mapa (OSM)</button><button data-b="orto">Ortofoto (Geoportal)</button></div>
+  <h3>Przejezdność</h3>
+  <div class="seg" id="viewSeg"><button data-v="strefy" class="on">Strefy</button><button data-v="wjazd">Wjazd</button><button data-v="piksele">Piksele</button><button data-v="ryzyko">Ryzyko</button><button data-v="woda">Woda gr.</button><button data-v="brak">Wyłącz</button></div>
+  <div class="lay" style="margin-top:6px"><label><input type="checkbox" id="caOn" checked> Strefy CAUTION (na granicy)</label>
+  <label><input type="checkbox" id="permOn" checked> Stałe przeszkody: las, woda, zabudowa, tory</label>
+  <label><input type="checkbox" id="barOn" checked> Bariery wodne: skuteczność (BEI) dla wybranego pojazdu</label>
+  <label><input type="checkbox" id="wradOn" checked> Woda z radaru (ostatnia scena, NO-GO)</label>
+  <label><input type="checkbox" id="duktOn" checked> Możliwe dukty (linie oddziałowe, Bank Danych o Lasach)</label>
+  <label><input type="checkbox" id="stOn" hidden checked></label>
+  <label>Przezroczystość <input type="range" id="opac" min="20" max="100" step="5" value="75"></label></div>
+  <div class="legend muted"><span style="background:var(--go);margin-left:0"></span>GO<span style="background:var(--ca)"></span>CAUTION<span style="background:var(--ng)"></span>NO-GO<br><span style="background:#3d5a3d;margin-left:0"></span>las<span style="background:#2b7bba"></span>woda<span style="background:#555"></span>zabudowa<span style="background:#222"></span>tory (stałe NO-GO)<br><span style="background:linear-gradient(90deg,#2e9e44,#a6d96a,#ffe066,#fd8d3c,#d7301f,#800026);width:70px;margin-left:0"></span> Ryzyko: szansa NO-GO 0 → 100%</div>
+  <h3>Warstwy obszaru</h3>
+  <div class="lay" id="extra"></div>
+  <h3>Punkty</h3>
+  <div class="lay"><label><input type="checkbox" id="xingOn" checked> Przeprawy przez wodę</label>
+  <div class="muted">Kółko z mostem to most (ciemne: przez rzekę). Mniejsze kółko to przepust, widać je po przybliżeniu. Opis po najechaniu. Bród na trasie ma przerywaną obwódkę.</div>
+  <label><input type="checkbox" id="fwOn" checked> Moje pomiary</label><label><input type="checkbox" id="planOn" checked> Plan „gdzie mierzyć”</label></div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const getKey = () => { try { return localStorage.getItem('operatorKey') || ''; } catch (e) { return ''; } };
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const recall = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+async function api(path, opt = {}) {
+  const h = new Headers(opt.headers || {});
+  if (getKey()) h.set('X-Operator-Key', getKey());
+  if (opt.body && !(opt.body instanceof FormData) && !h.has('Content-Type')) h.set('Content-Type', 'application/json');
+  let r = await fetch(path, {...opt, headers: h});
+  if (r.status === 401 || r.status === 403) {
+    const k = prompt('Klucz operatora:');
+    if (k) { store('operatorKey', k); h.set('X-Operator-Key', k); r = await fetch(path, {...opt, headers: h}); }
+  }
+  if (!r.ok) { let d = ''; try { d = (await r.json()).detail; } catch (e) {} throw new Error(d || r.statusText); }
+  return r.json();
+}
+
+// ---------------------------------------------------------------- mapa i podkład
+const map = L.map('map', {zoomControl: false}).setView([52.0, 19.4], 6);
+map.createPane('draft');
+map.getPane('draft').style.zIndex = '620';
+map.getPane('draft').style.pointerEvents = 'none';
+if (innerWidth >= 900) L.control.zoom({position: 'bottomright'}).addTo(map);
+const BASE = {
+  osm: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '© OpenStreetMap'}),
+  orto: L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution',
+    {layers: 'Raster', format: 'image/jpeg', maxZoom: 20, attribution: 'Ortofotomapa © GUGiK'})
+};
+let base = recall('terenBase') === 'orto' ? 'orto' : 'osm';
+BASE[base].addTo(map);
+function setBase(b) {
+  if (b === base) return;
+  map.removeLayer(BASE[base]); base = b; BASE[b].addTo(map); BASE[b].bringToBack(); store('terenBase', b);
+  for (const x of $('baseSeg').children) x.classList.toggle('on', x.dataset.b === b);
+}
+for (const x of $('baseSeg').children) { x.classList.toggle('on', x.dataset.b === base); x.onclick = () => setBase(x.dataset.b); }
+
+// ---------------------------------------------------------------- stan
+const SHORT = {osobowy: 'Osobowy', terenowy: '4×4', ciezarowy_drogowy: 'Ciężarówka', ciezarowy_terenowy: 'Ciężarówka 6×6',
+               gasienicowy_lekki: 'Gąsienicowy lekki', gasienicowy_ciezki: 'Gąsienicowy ciężki'};
+const SOIL_PL = {SP: 'piasek', SW: 'piasek', SM: 'piasek pylasty', 'SM-SC': 'piasek gliniasty', SC: 'piasek ilasty', ML: 'pył',
+                 'CL-ML': 'glina pylasta', CL: 'glina', CH: 'ił', MH: 'pył plastyczny', OL: 'gleba organiczna, mursz', OH: 'torf'};
+const KOMPL = {'1': '1 pszenny b. dobry', '2': '2 pszenny dobry', '3': '3 pszenny wadliwy', '4': '4 żytni b. dobry', '5': '5 żytni dobry',
+               '6': '6 żytni słaby', '7': '7 żytni b. słaby', '8': '8 zboż.-past. mocny', '9': '9 zboż.-past. słaby',
+               '1z': '1z łąki b. dobre', '2z': '2z łąki średnie', '3z': '3z łąki słabe', Ls: 'las', Tz: 'zabudowa', W: 'woda', N: 'nieużytki'};
+const LAYER_NAMES = {gleba: 'Gleba', wilgotnosc: 'Wilgotność (ostatnia scena)', podtopienia_wiosna: 'Wiosenne podtopienia',
+                     bariera: 'Strefa bariery wodnej', las: 'Las (z radaru)', woda: 'Woda stała'};
+const FRPL = {zmarzlina: 'zmarzlina', skorupa: 'zmarznięta skorupa', roztopy: 'roztopy'};
+let VEH = {}, veh = recall('terenVeh') || 'osobowy', sel = recall('terenArea'), M = null, D = null, dayI = 0;
+let stOverlay = null, extraOv = {}, outline = null, mode = null, myPos = null, corners = [], draft = null;
+let accLayer = null, accCache = {}, accReq = 0, lastAcc = null, rtDest = null;
+let view = ['strefy', 'wjazd', 'piksele', 'ryzyko', 'woda', 'brak'].includes(recall('terenView')) ? recall('terenView') : 'strefy', zoneLayer = null, zoneCache = {}, zoneReq = 0, lastZones = null;
+
+function hint(t) {
+  $('hintTxt').textContent = t || '';
+  $('hint').style.display = t ? 'flex' : 'none';
+  const drawing = mode === 'draw';
+  $('drawCancel').hidden = !drawing;
+  $('drawUndo').hidden = !drawing || !corners.length;
+  $('drawClose').hidden = !drawing || corners.length < 3;
+}
+function placeFloating() {
+  const desk = innerWidth >= 900, top = $('top').getBoundingClientRect().bottom;
+  $('fab').style.top = desk ? '16px' : (top + 10) + 'px';
+  $('badge').style.top = desk ? '12px' : (top + 10) + 'px';
+  $('hint').style.top = (desk ? 60 : top + 10) + 'px';
+  $('sheet').style.paddingTop = desk ? (top + 6) + 'px' : '';
+}
+addEventListener('resize', placeFloating);
+
+// ---------------------------------------------------------------- panel dolny i zakładki
+function sheet(sz) { const c = document.body.classList; c.toggle('big', sz === 'big'); c.toggle('min', sz === 'min'); setTimeout(() => map.invalidateSize(), 250); }
+$('custDate').onchange = () => loadCustom($('custDate').value);
+$('grip').onclick = () => sheet(document.body.classList.contains('big') || document.body.classList.contains('min') ? '' : 'big');
+let tab = 'mapa';
+function setTab(t) {
+  tab = t;
+  for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.t === t);
+  for (const p of document.querySelectorAll('.pane')) p.classList.toggle('on', p.id === 'p-' + t);
+  if (document.body.classList.contains('min')) sheet('');
+}
+for (const b of $('tabs').children) b.onclick = () => setTab(b.dataset.t);
+function openPanel(id) { $(id).classList.add('on'); }
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => $(b.dataset.close).classList.remove('on');
+for (const p of document.querySelectorAll('.panel')) p.onclick = e => { if (e.target === p) p.classList.remove('on'); };
+$('areaBtn').onclick = () => { openPanel('menu'); loadAreas(); };
+$('layBtn').onclick = () => openPanel('layers');
+$('keyReset').onclick = () => { const k = prompt('Klucz operatora:', ''); if (k !== null) store('operatorKey', k); };
+
+// ---------------------------------------------------------------- pojazdy
+function drawChips() {
+  const c = $('chips'); c.innerHTML = '';
+  for (const k of Object.keys(VEH)) {
+    const b = document.createElement('button'); b.className = 'chip' + (k === veh ? ' on' : '');
+    b.textContent = SHORT[k] || VEH[k].label; b.title = VEH[k].label + ' — ' + VEH[k].note;
+    b.onclick = () => { veh = k; store('terenVeh', k); drawChips(); if (allLayer) showAllOnMap(allGid); else refreshDay(); };
+    c.appendChild(b);
+  }
+}
+
+// ---------------------------------------------------------------- obszary
+async function loadAreas() {
+  let list = [];
+  try { list = await api('/api/teren/obszary'); } catch (e) { $('areas').textContent = e.message; return []; }
+  const el = $('areas');
+  if (!list.length) { el.textContent = 'Brak obszarów. Zaznacz pierwszy poniżej.'; return list; }
+  el.innerHTML = '';
+  const groups = {};
+  for (const a of list) if (a.grupa) (groups[a.grupa] = groups[a.grupa] || []).push(a);
+  for (const gid in groups) {
+    const t = groups[gid], done = t.filter(x => x.status === 'done').length, err = t.filter(x => x.status === 'error').length;
+    const cur = t.find(x => x.status === 'running');
+    const d = document.createElement('div'); d.className = 'area';
+    d.innerHTML = '<b></b><div class="muted"></div>' + (done < t.length ? `<div class="bar"><div style="width:${Math.round(100 * (done + (cur ? cur.progress || 0 : 0)) / t.length)}%"></div></div>` : '');
+    d.querySelector('b').textContent = t[0].grupa_nazwa + ` (${t.length} kafli)`;
+    d.querySelector('.muted').textContent = `gotowe ${done}/${t.length}` + (err ? `, błąd w ${err}` : '') + (cur ? ` · teraz kafel ${cur.kafel}: ${cur.stage || ''}` : '') + ' · dotknij, żeby pokazać na mapie';
+    d.onclick = () => showAllOnMap(gid);
+    el.appendChild(d);
+  }
+  for (const a of list) {
+    if (a.grupa) continue;
+    const d = document.createElement('div'); d.className = 'area' + (sel === a.id ? ' sel' : '');
+    const pct = Math.round((a.progress || 0) * 100), busy = a.status === 'running' || a.status === 'queued';
+    d.innerHTML = '<b></b><div class="muted"></div>' + (busy ? `<div class="bar"><div style="width:${pct}%"></div></div>` : '');
+    d.querySelector('b').textContent = a.name;
+    d.querySelector('.muted').textContent = a.status === 'error' ? 'Błąd: ' + a.error
+      : a.status === 'done' ? 'gotowe, ostatnia scena ' + (a.summary?.ostatnia_scena || '') : `${a.stage || 'w kolejce'} (${pct}%)`;
+    d.onclick = () => { $('menu').classList.remove('on'); select(a.id); };
+    el.appendChild(d);
+  }
+  return list;
+}
+function clearAreaLayers() {
+  if (stOverlay) map.removeLayer(stOverlay); stOverlay = null;
+  if (zoneLayer) map.removeLayer(zoneLayer); zoneLayer = null; lastZones = null;
+  if (accLayer) map.removeLayer(accLayer); accLayer = null; lastAcc = null; $('accBox').innerHTML = '';
+  if (permLayer) map.removeLayer(permLayer); permLayer = null; permData = null; permReq++;
+  if (duktLayer) map.removeLayer(duktLayer); duktLayer = null; duktData = null;
+  if (wradLayer) map.removeLayer(wradLayer); wradLayer = null; wradCache = {};
+  if (barLayer) map.removeLayer(barLayer); barLayer = null; barCache = {};
+  for (const k in extraOv) map.removeLayer(extraOv[k]); extraOv = {};
+  if (outline) map.removeLayer(outline); outline = null;
+  rtReset(); clearPlan(); clearFw(); clearXings(); if (whyPop) map.closePopup(whyPop);
+}
+async function select(id) {
+  clearAll(); clearAreaLayers();
+  sel = id; store('terenArea', id); D = null; dayI = 0; cust = null; useCust = false; range = null;
+  try { M = await api('/api/teren/obszary/' + id); } catch (e) { sel = null; M = null; $('areaName').textContent = 'Wybierz obszar'; return; }
+  $('areaName').textContent = M.name;
+  outline = areaShape(M).addTo(map);
+  map.fitBounds(outline.getBounds(), {paddingTopLeft: [10, 120], paddingBottomRight: [10, 10]});
+  drawSummary(); drawExtra(); showUpdates();
+  $('whyBox').innerHTML = '';
+  if (M.status !== 'done') {
+    $('days').innerHTML = '';
+    $('dayBox').textContent = M.status === 'error' ? 'Błąd: ' + M.error : `Liczenie obszaru: ${M.stage || 'w kolejce'} (${Math.round((M.progress || 0) * 100)}%). Pobranie archiwum trwa zwykle 15–40 minut.`;
+    return;
+  }
+  loadDaily(false);
+  loadFieldwork();
+  loadCalibration();
+  loadXings();
+}
+
+// ---------------------------------------------------------------- dni
+async function loadDaily(force) {
+  const id = sel;
+  $('dayBox').textContent = 'Liczenie map na 10 dni…';
+  zoneCache = {}; accCache = {};
+  if (force) { cust = null; useCust = false; }
+  try { D = await api(`/api/teren/obszary/${id}/mapy_dzienne${force ? '?odswiez=1' : ''}`); }
+  catch (e) { D = null; $('dayBox').textContent = e.message; refreshDay(); return; }
+  if (sel !== id) return;
+  dayI = Math.min(dayI, D.days.length - 1);
+  refreshDay();
+}
+function dayClass(d) {
+  if (d.frost === 'zmarzlina') return 'cf';
+  const s = d.stats?.[veh]; if (!s || s['NO-GO'] == null) return 'cn';
+  if (s['NO-GO'] >= 50) return 'c2';
+  if (s['NO-GO'] >= 15 || s.CAUTION >= 40) return 'c1';
+  return 'c0';
+}
+const WD = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
+let cust = null, useCust = false, range = null;       // wybrany dzień spoza paska (meta z /mapa_na_dzien)
+function drawDays() {
+  const box = $('days'); box.innerHTML = '';
+  if (!D) return;
+  D.days.forEach((d, i) => {
+    const t = new Date(d.date + 'T12:00:00'), b = document.createElement('button');
+    b.className = 'day ' + dayClass(d) + (!useCust && i === dayI ? ' sel' : '');
+    b.innerHTML = `<b>${t.getDate()}</b>${i === 0 && !d.is_forecast ? 'dziś' : WD[t.getDay()]}`;
+    b.title = d.date;
+    b.onclick = () => { useCust = false; dayI = i; refreshDay(); };
+    box.appendChild(b);
+  });
+  if (cust) {
+    const d = cust.days[0], t = new Date(d.date + 'T12:00:00'), b = document.createElement('button');
+    b.className = 'day ' + dayClass(d) + (useCust ? ' sel' : '');
+    b.style.flex = '1.6';
+    b.innerHTML = `<b>${t.getDate()}.${String(t.getMonth() + 1).padStart(2, '0')}</b>${t.getFullYear()}`;
+    b.title = d.date;
+    b.onclick = () => { useCust = true; refreshDay(); };
+    box.appendChild(b);
+  }
+  const c = document.createElement('button');
+  c.className = 'day cn'; c.style.cssText = 'flex:1.2;color:var(--ink);background:#fff;border:1px solid var(--line)';
+  c.innerHTML = '<b>&#128197;</b>data'; c.title = 'Wybierz dowolny dzień';
+  c.onclick = pickDate;
+  box.appendChild(c);
+}
+async function pickDate() {
+  if (!sel) return;
+  if (!range) { try { range = await api(`/api/teren/obszary/${sel}/zakres_dat`); } catch (e) { range = {}; } }
+  const inp = $('custDate');
+  if (range.od) inp.min = range.od; if (range.do) inp.max = range.do;
+  inp.value = cust ? cust.days[0].date : (curDay()?.date || '');
+  if (inp.showPicker) { try { inp.showPicker(); return; } catch (e) {} }
+  inp.click(); inp.focus();
+}
+async function loadCustom(day) {
+  if (!day || !sel) return;
+  const i = D ? D.days.findIndex(x => x.date === day) : -1;
+  if (i >= 0) { useCust = false; dayI = i; refreshDay(); return; }
+  const id = sel;
+  $('dayBox').textContent = `Liczę mapę na ${day}… (pobieram pogodę i scenę radaru, do minuty)`;
+  try { const m = await api(`/api/teren/obszary/${id}/mapa_na_dzien?dzien=${day}`); if (sel !== id) return; cust = m; useCust = true; }
+  catch (e) { $('dayBox').textContent = e.message; return; }
+  refreshDay();
+}
+const curDay = () => useCust && cust ? cust.days[0] : (D ? D.days[dayI] : null);
+const curMeta = () => useCust && cust ? cust : D;
+function refreshDay() {
+  drawDays(); drawStatus(); drawDayBox();
+  if (lastTap) explainAt(lastTap.lat, lastTap.lng, false);
+}
+let permLayer = null, permData = null, permReq = 0;
+const PSTYLE = {las: {color: '#2f4a2f', fillColor: '#3d5a3d', weight: 0.8, fillOpacity: 0.3},
+                woda: {color: '#1f5f99', fillColor: '#2b7bba', weight: 1.2, fillOpacity: 0.45},
+                zabudowa: {color: '#3a3a3a', fillColor: '#555', weight: 0.8, fillOpacity: 0.6},
+                tory: {color: '#111', fillColor: '#222', weight: 1.5, fillOpacity: 0.7}};
+async function drawPermanent() {
+  if (permLayer) { map.removeLayer(permLayer); permLayer = null; }
+  if (!M || M.status !== 'done' || view === 'brak' || !$('permOn').checked) return;
+  const req = ++permReq, id = sel;
+  const pkey = `${id}|${veh}`;
+  if (!permData || permData._id !== pkey) {
+    try { permData = await api(`/api/teren/obszary/${id}/strefy_stale.geojson?pojazd=${veh}`); permData._id = pkey; }
+    catch (e) { return; }
+    if (permData.przeszkody_w_toku) setTimeout(() => { if (sel === id && permData && (!permData.przeszkody_osm || !permData.roslinnosc)) { permData = null; zoneCache = {}; accCache = {}; drawStatus(); } }, 120000);
+  }
+  if (req !== permReq || sel !== id) return;
+  if (permLayer) map.removeLayer(permLayer);
+  permLayer = L.geoJSON(permData, {
+    style: f => ({...PSTYLE[f.properties.rodzaj], opacity: .8}),
+    onEachFeature: (f, l) => l.on('click', e => {
+      if (mode) return;
+      L.DomEvent.stopPropagation(e);
+      const p = f.properties;
+      const txt = `<span class="st NO-GO">NO-GO</span> stałe: ${esc(p.opis)}${p.ha >= 1 ? ', ' + String(p.ha).replace('.', ',') + ' ha' : ''}` +
+        (p.rodzaj === 'las' ? `<br><span class="muted">${permData.roslinnosc ? 'las, którego ' + esc(SHORT[veh] || veh) + ' nie pokona (wg wysokości koron); ' : ''}drogi leśne przejezdne w trasach</span>` : p.rodzaj === 'tory' ? '<br><span class="muted">przejazd tylko po drodze</span>' : '');
+      if (whyPop) map.closePopup(whyPop);
+      whyPop = L.popup({closeButton: false, autoPan: false}).setLatLng(e.latlng).setContent(txt).openOn(map);
+      explainAt(e.latlng.lat, e.latlng.lng, false);
+    })
+  }).addTo(map);
+  permLayer.bringToBack();
+  drawDayBox();
+}
+$('permOn').onchange = drawPermanent;
+let duktLayer = null, duktData = null;
+async function drawDukty() {
+  if (duktLayer) { map.removeLayer(duktLayer); duktLayer = null; }
+  if (!M || M.status !== 'done' || !$('duktOn').checked) return;
+  const id = sel;
+  if (!duktData || duktData._id !== id || !duktData.pobrane) {
+    try { duktData = await api(`/api/teren/obszary/${id}/dukty_bdl.geojson`); duktData._id = id; } catch (e) { return; }
+    if (!duktData.pobrane && duktData.w_toku) setTimeout(() => { if (sel === id) drawDukty(); }, 60000);
+  }
+  if (sel !== id || !$('duktOn').checked) return;
+  if (duktLayer) map.removeLayer(duktLayer);
+  duktLayer = L.geoJSON(duktData, {style: {color: '#d97a00', weight: 3, dashArray: '6 5', opacity: .9},
+    onEachFeature: (f, l) => l.bindPopup(`<b>Możliwy dukt</b><br>linia oddziałowa ${f.properties.dlugosc_m} m, ${f.properties.poza_drogami_pct}% poza drogami z OSM` +
+      '<br><span class="muted">W trasach traktowany ostrożnie (zawsze CAUTION). Sprawdź w terenie: pomiar „Dukt”.</span>')}).addTo(map);
+}
+$('duktOn').onchange = drawDukty;
+let wradLayer = null, wradCache = {};
+async function drawWaterRadar() {
+  if (wradLayer) { map.removeLayer(wradLayer); wradLayer = null; }
+  const d = curDay();
+  if (!M || M.status !== 'done' || !d || !$('wradOn').checked) return;
+  const id = sel, key = `${id}|${d.date}`;
+  let z = wradCache[key];
+  if (!z) { try { z = await api(`/api/teren/obszary/${id}/woda_radar/${d.date}.geojson`); wradCache[key] = z; } catch (e) { return; } }
+  if (sel !== id || !$('wradOn').checked || !z.features.length) return;
+  if (wradLayer) map.removeLayer(wradLayer);
+  wradLayer = L.geoJSON(z, {style: {color: '#0b4f8a', fillColor: '#1f78d1', weight: 1.5, fillOpacity: .55},
+    onEachFeature: (f, l) => l.bindPopup(`<b>Woda z radaru</b> (scena ${esc(z.scena)}), ${String(f.properties.ha).replace('.', ',')} ha<br><span class="st NO-GO">NO-GO</span><br><span class="muted">${esc(z.opis)}</span>`)}).addTo(map);
+}
+$('wradOn').onchange = drawWaterRadar;
+let barLayer = null, barCache = {};
+const BAR_PL = {luka: 'luka', slabsza: 'słabsza niż zwykle', zmarzlina: 'zmarzlina', wysychanie: 'wysychanie'};
+const barCol = b => b == null ? '#999' : b >= 0.8 ? '#0b3d91' : b >= GAP_BEI ? '#4a90d9' : '#e8590c';
+const GAP_BEI = 0.5;
+const pct = x => x == null ? '–' : Math.round(x * 100) + '%';
+function barPopup(p, z) {
+  const fc = (p.prognoza || []).map(x => `<span title="${esc(x.dzien)}" style="display:inline-block;width:7px;margin-right:1px;vertical-align:bottom;height:${Math.max(2, Math.round((x.bei || 0) * 30))}px;background:${barCol(x.bei)}"></span>`).join('');
+  const sp = Object.entries(p.wiosna_lata || {}).map(([y, v]) => `${y}: ${pct(v)}`).join(' · ');
+  return `<b>Bariera ${p.nr}</b>, ${String(p.ha).replace('.', ',')} ha<br>Nieprzejezdne dziś: <b>${pct(p.bei_dzis)}</b>` +
+    (p.typowo_mies != null ? ` (typowo w tym miesiącu ${pct(p.typowo_mies)}, ${p.scen_mies} scen)` : (z.historia_w_toku ? '<br><span class="muted">historia 2023–2026 liczy się w tle</span>' : '')) +
+    (fc ? `<br><span class="muted">prognoza 10 dni:</span><br>${fc}` : '') + (sp ? `<br><span class="muted">wiosną: ${sp}</span>` : '') +
+    (p.alerty.length ? '<br>' + p.alerty.map(a => `<span class="st NO-GO">${esc(BAR_PL[a.typ] || a.typ)}</span> ${esc(a.opis)}`).join('<br>') : '') +
+    `<br><span class="muted">${esc(z.opis)}</span>`;
+}
+async function loadBarriers() {
+  if (!M || M.status !== 'done') return null;
+  const id = sel, key = `${id}|${veh}`;
+  let z = barCache[key];
+  if (!z || z.historia_w_toku) {
+    try { z = await api(`/api/teren/obszary/${id}/bariery.geojson?pojazd=${veh}`); barCache[key] = z; } catch (e) { return null; }
+    if (z.historia_w_toku) setTimeout(() => { if (sel === id) { drawBarriers(); showBarList(); } }, 90000);
+  }
+  return sel === id ? z : null;
+}
+async function drawBarriers() {
+  if (barLayer) { map.removeLayer(barLayer); barLayer = null; }
+  if (!$('barOn').checked) return;
+  const z = await loadBarriers();
+  if (!z || !$('barOn').checked) return;
+  if (barLayer) map.removeLayer(barLayer);
+  barLayer = L.geoJSON(z, {style: f => ({color: barCol(f.properties.bei_dzis), weight: f.properties.alerty.length ? 3 : 1.5,
+      dashArray: f.properties.alerty.length ? '5 4' : null, fillColor: barCol(f.properties.bei_dzis), fillOpacity: .25}),
+    onEachFeature: (f, l) => l.bindPopup(barPopup(f.properties, z))}).addTo(map);
+}
+async function showBarList() {
+  const box = $('barBox'); if (!box) return;
+  const z = await loadBarriers();
+  if (!z) { box.innerHTML = ''; return; }
+  const ob = z.features.map(f => f.properties);
+  if (!ob.length) { box.innerHTML = '<b>Bariery wodne</b><br>Brak stale mokrych obiektów ≥ 2 ha w tym obszarze.'; return; }
+  box.innerHTML = `<b>Bariery wodne</b> (${esc(VEH[veh]?.label || veh)}, ${esc(z.dzien || '')})` + (z.historia_w_toku ? '<br>Historia 2023–2026 liczy się w tle (1–2 min).' : '') +
+    '<table style="margin-top:6px"><tr><th>Nr</th><th>ha</th><th>Dziś</th><th>Typowo</th><th>Alerty</th></tr>' +
+    ob.map(p => `<tr data-nr="${p.nr}" style="cursor:pointer"><td>${p.nr}</td><td>${String(p.ha).replace('.', ',')}</td><td style="color:${barCol(p.bei_dzis)}"><b>${pct(p.bei_dzis)}</b></td><td>${pct(p.typowo_mies)}</td><td>${p.alerty.map(a => esc(BAR_PL[a.typ] || a.typ)).join(', ')}</td></tr>`).join('') + '</table>' +
+    '<div class="note">Dziś = jaka część obiektu jest nieprzejezdna (NO-GO) dla wybranego pojazdu. Mapa luk jest wrażliwa: nie udostępniaj jej poza aplikacją.</div>';
+  for (const tr of box.querySelectorAll('tr[data-nr]')) tr.onclick = () => {
+    const f = z.features.find(x => x.properties.nr === +tr.dataset.nr); if (!f) return;
+    const g = L.geoJSON(f); map.fitBounds(g.getBounds(), {maxZoom: 15}); setTab('mapa');
+    L.popup().setLatLng(g.getBounds().getCenter()).setContent(barPopup(f.properties, z)).openOn(map);
+  };
+}
+$('barOn').onchange = drawBarriers;
+function drawStatus() {
+  drawPermanent(); drawDukty(); drawWaterRadar(); drawBarriers();
+  if (stOverlay) { map.removeLayer(stOverlay); stOverlay = null; }
+  if (zoneLayer) { map.removeLayer(zoneLayer); zoneLayer = null; }
+  if (accLayer) { map.removeLayer(accLayer); accLayer = null; }
+  lastZones = null; lastAcc = null; $('accBox').innerHTML = ''; drawBadge();
+  for (const y of $('modeSeg').children) y.classList.toggle('on', y.dataset.v === view);
+  if (!M || M.status !== 'done' || view === 'brak') return;
+  const d = curDay();
+  if (view === 'ryzyko' && d) {
+    stOverlay = L.imageOverlay(`/api/teren/obszary/${sel}/ryzyko/${d.date}/${veh}.png`, M.warstwy.bounds, {opacity: $('opac').value / 100}).addTo(map);
+    return;
+  }
+  if (view === 'woda' && d) {
+    stOverlay = L.imageOverlay(`/api/teren/obszary/${sel}/woda_gruntowa/${d.date}.png`, M.warstwy.bounds, {opacity: $('opac').value / 100}).addTo(map);
+    return;
+  }
+  if (view === 'piksele' || !d) {
+    const url = d ? `/api/teren/obszary/${sel}/mapa_dzienna/${d.date}/${veh}.png` : `/api/teren/obszary/${sel}/warstwa/status_${veh}.png`;
+    stOverlay = L.imageOverlay(url, M.warstwy.bounds, {opacity: $('opac').value / 100}).addTo(map);
+    return;
+  }
+  if (view === 'wjazd') loadAccess(d.date); else loadZones(d.date);
+}
+async function loadAccess(day) {
+  const key = `${sel}|${day}|${veh}`, req = ++accReq, id = sel;
+  let z = accCache[key];
+  if (!z) {
+    $('accBox').innerHTML = '<div class="muted">Liczę, gdzie da się wjechać… (za pierwszym razem drogi z OSM, do minuty)</div>';
+    try { z = await api(`/api/teren/obszary/${id}/dojazd/${day}/${veh}.geojson`); accCache[key] = z; }
+    catch (e) { if (req === accReq) $('accBox').innerHTML = `<div class="note">${esc(e.message)}</div>`; return; }
+  }
+  if (req !== accReq || view !== 'wjazd') return;
+  if (accLayer) map.removeLayer(accLayer);
+  accLayer = L.featureGroup().addTo(map);
+  const byNr = {};
+  const g = L.geoJSON(z, {
+    style: f => { const p = f.properties, sure = p.pewny !== false;
+      return {color: sure ? '#1e7a32' : '#4f9a5c', fillColor: '#2e9e44', weight: sure ? 2.5 : 1.8, dashArray: sure ? null : '6 5',
+              opacity: .95, fillOpacity: sure ? .45 : .28}; },
+    onEachFeature: (f, l) => { byNr[f.properties.nr] = l; l.on('click', e => { if (mode) return; L.DomEvent.stopPropagation(e); accPopup(f, e.latlng); }); }
+  }).addTo(accLayer);
+  for (const f of z.features) {
+    const p = f.properties;
+    L.marker(p.wjazd, {icon: L.divIcon({className: '', html: `<div class="pin">${p.nr}</div>`, iconAnchor: [9, 9]}), zIndexOffset: 500})
+      .on('click', e => { if (mode) return; accPopup(f, L.latLng(p.wjazd)); }).addTo(accLayer);
+  }
+  if (permLayer) permLayer.bringToBack();
+  lastAcc = z; accLayer._byNr = byNr; drawBadge(); drawAccBox();
+}
+function accText(p) {
+  return `<b>Płat ${p.nr}</b>: ${String(p.ha).replace('.', ',')} ha · dojazd ok. ${p.czas_min} min` +
+    (p.caution_pct ? ` · CAUTION ${p.caution_pct}%` : '') +
+    (p.pewny === true ? ' · <b>przejezdny cały okres</b>' : p.pewny === false ? ` · przejezdny przez cały okres tylko w ${p.pewny_pct}%` : '');
+}
+function accPopup(f, latlng) {
+  const p = f.properties;
+  if (whyPop) map.closePopup(whyPop);
+  whyPop = L.popup({closeButton: false, autoPan: true}).setLatLng(latlng)
+    .setContent(`<span class="st GO">wjazd</span> ${accText(p)}<br><span class="muted">numer na mapie = miejsce wjazdu z drogi</span><br><button class="link" id="accRoute">trasa tutaj</button>`).openOn(map);
+  const b = whyPop.getElement().querySelector('#accRoute');
+  if (b) b.onclick = () => { map.closePopup(); routeTo(p.wjazd[0], p.wjazd[1]); };
+}
+function drawAccBox() {
+  const z = lastAcc, box = $('accBox');
+  if (!z) { box.innerHTML = ''; return; }
+  const n = z.features.length, fmt = v => String(Math.round(v)).replace('.', ',');
+  if (!n) { box.innerHTML = `<div class="why">Tego dnia ${esc(VEH[veh]?.label || veh)} nie wjedzie nigdzie poza drogi (płaty od ${String(z.min_ha).replace('.', ',')} ha).</div>`; return; }
+  let h = `<div class="why"><b>${n} ${n === 1 ? 'miejsce' : n < 5 ? 'miejsca' : 'miejsc'}</b> poza drogami, razem ${fmt(z.suma_ha)} ha (${fmt(z.suma_ha / z.teren_ha * 100)}% obszaru)` +
+    (z.stabilnosc ? ` · przejezdne cały okres prognozy: <b>${z.pewne}</b> (pełny obrys)` : '') +
+    `<div class="muted">Dojazd z: ${esc(z.zrodlo)}. Dotknij wiersza, żeby pokazać.</div><table style="margin-top:4px"><tr><th>Nr</th><th>ha</th><th>dojazd</th><th></th></tr>`;
+  for (const f of z.features.slice(0, 15)) {
+    const p = f.properties;
+    h += `<tr data-nr="${p.nr}" style="cursor:pointer"><td><span class="pin">${p.nr}</span></td><td>${String(p.ha).replace('.', ',')}</td><td>${p.czas_min} min</td>` +
+         `<td>${p.pewny === true ? '<b>cały okres</b>' : p.pewny === false ? 'zmienny' : ''}${p.caution_pct >= 30 ? ' · CAUTION' : ''}</td></tr>`;
+  }
+  if (n > 15) h += `<tr><td colspan="4" class="muted">i ${n - 15} dalszych (na mapie)</td></tr>`;
+  box.innerHTML = h + '</table></div>';
+  for (const tr of box.querySelectorAll('tr[data-nr]')) tr.onclick = () => {
+    const f = z.features.find(x => x.properties.nr === +tr.dataset.nr), l = accLayer?._byNr?.[f.properties.nr];
+    if (l) map.fitBounds(l.getBounds(), {padding: [40, 40], maxZoom: 16});
+    accPopup(f, L.latLng(f.properties.wjazd));
+  };
+}
+function routeTo(lat, lon) {
+  if (!D) return;
+  setTab('trasa'); rtReset();
+  if (myPos) {
+    rtPts = [[myPos.lat, myPos.lng], [lat, lon]];
+    for (const q of rtPts) rtLayers.push(L.circleMarker(q, {radius: 7, color: '#1C3A0E', fillColor: '#fff', fillOpacity: 1, weight: 3}).addTo(map));
+    rtRun(); return;
+  }
+  rtDest = [lat, lon]; mode = 'route'; hint('Dotknij startu (albo włącz GPS)'); sheet('min');
+}
+for (const x of $('modeSeg').children) x.onclick = () => {
+  view = x.dataset.v; store('terenView', view);
+  for (const y of $('viewSeg').children) y.classList.toggle('on', y.dataset.v === view);
+  drawStatus(); drawDayBox();
+};
+const ZSTYLE = {'NO-GO': {color: '#b3220f', fillColor: '#d7301f', weight: 2}, CAUTION: {color: '#c98d00', fillColor: '#f2b72e', weight: 1.5, dashArray: '5 4'},
+                woda: {color: '#1f5f99', fillColor: '#2b7bba', weight: 1.5}};
+async function loadZones(day) {
+  const key = `${sel}|${day}|${veh}`, req = ++zoneReq, id = sel;
+  let z = zoneCache[key];
+  if (!z) {
+    $('badge').hidden = false; $('badge').textContent = 'Liczę strefy…';
+    try { z = await api(`/api/teren/obszary/${id}/strefy/${day}/${veh}.geojson`); zoneCache[key] = z; }
+    catch (e) { $('badge').textContent = e.message; return; }
+  }
+  if (req !== zoneReq) return;
+  if (zoneLayer) map.removeLayer(zoneLayer);
+  const op = $('opac').value / 100, showCa = $('caOn').checked;
+  zoneLayer = L.geoJSON(z, {
+    filter: f => showCa || f.properties.status !== 'CAUTION',
+    style: f => { const st = ZSTYLE[f.properties.status];
+                  return {...st, opacity: .9, fillOpacity: (f.properties.status === 'CAUTION' ? .3 : .45) * op / .75}; },
+    onEachFeature: (f, l) => l.on('click', e => {
+      if (mode) return;                       // wskazywanie startu, celu, pomiaru: klik idzie do mapy
+      L.DomEvent.stopPropagation(e);
+      const p = f.properties, ha = String(p.ha).replace('.', ',');
+      const txt = `<span class="st ${p.status}">${p.status}</span> strefa ${ha} ha` + (p.rci_mediana != null ? `<br><span class="muted">nośność RCI (mediana) ${p.rci_mediana}, wymagane ${Math.round(VEH[veh]?.vci1 ?? 0)}</span>` : '');
+      if (whyPop) map.closePopup(whyPop);
+      whyPop = L.popup({closeButton: false, autoPan: false}).setLatLng(e.latlng).setContent(txt).openOn(map);
+      explainAt(e.latlng.lat, e.latlng.lng, false);
+    })
+  }).addTo(map);
+  if (permLayer) permLayer.bringToBack();
+  lastZones = z; drawBadge(); drawDayBox();
+}
+function drawBadge() {
+  const d = curDay(), s = d?.stats?.[veh];
+  $('badge').hidden = !s || view === 'brak' || !M || M.status !== 'done';
+  if ($('badge').hidden) return;
+  let t = `${d.date.slice(5).split('-').reverse().join('.')} · NO-GO ${s['NO-GO']}%`;
+  if (view === 'strefy' && lastZones) t += ` · ${String(lastZones.suma_ha['NO-GO']).replace('.', ',')} ha`;
+  if (view === 'wjazd' && lastAcc) t = `${d.date.slice(5).split('-').reverse().join('.')} · wjazd: ${lastAcc.features.length} miejsc, ${Math.round(lastAcc.suma_ha)} ha`;
+  $('badge').textContent = t;
+}
+for (const x of $('viewSeg').children) { x.classList.toggle('on', x.dataset.v === view);
+  x.onclick = () => { view = x.dataset.v; store('terenView', view); for (const y of $('viewSeg').children) y.classList.toggle('on', y === x); drawStatus(); }; }
+$('caOn').onchange = drawStatus;
+$('stOn').onchange = drawStatus;
+$('opac').oninput = () => { if (stOverlay) stOverlay.setOpacity($('opac').value / 100); if (zoneLayer && lastZones) loadZones(curDay().date); };
+function drawDayBox() {
+  const d = curDay(), box = $('dayBox');
+  if (!d) { if (M && M.status === 'done' && !D) box.textContent = box.textContent || 'Brak map dziennych.'; return; }
+  const s = d.stats[veh] || {};
+  const ex = [d.rain_mm ? `opad ${String(d.rain_mm).replace('.', ',')} mm` : 'bez opadu', FRPL[d.frost] || '',
+              d.woda_radar_ha ? `woda z radaru ${String(d.woda_radar_ha).replace('.', ',')} ha` : '',
+              d.zmarzlina_cm ? `zmarzlina ok. ${Math.round(d.zmarzlina_cm)} cm${d.zmarzlina_glebiej ? '+' : ''}` + (d.rozmarzniete_cm >= 2 ? ` pod ${Math.round(d.rozmarzniete_cm)} cm rozmarzniętej` : '') : '',
+              d.snow_m ? `śnieg ${Math.round(d.snow_m * 100)} cm` : '', d.t_gleby_c != null ? `gleba ${d.t_gleby_c}°C` : ''].filter(Boolean).join(' · ');
+  const pl = v => String(v).replace('.', ','), dm = s => s ? `${+s.slice(8, 10)}.${s.slice(5, 7)}` : '?';
+  const gw = [d.zwierciadlo_dno_m != null ? (d.zwierciadlo_dno_m < 0 ? 'dno doliny pod wodą (model)' : `zwierciadło w dolinie ok. ${pl(d.zwierciadlo_dno_m.toFixed(1))} m`) : '',
+              d.zalew_model_ha ? `zalew wg modelu ${pl(d.zalew_model_ha)} ha` : '',
+              d.zalew_rzeka_ha ? `<b>zalew ze stanu rzeki ${pl(d.zalew_rzeka_ha)} ha (NO-GO)</b>` : '',
+              d.rzeka ? `${esc(d.rzeka.rzeka || '')} (${esc(d.rzeka.nazwa || '')}) ${d.rzeka.stan_cm} cm` + (d.rzeka.stan_cm >= d.rzeka.q90_cm ? ' – wysoko' : d.rzeka.stan_cm <= d.rzeka.q10_cm ? ' – nisko' : '') + (d.rzeka.data !== d.date ? ` (odczyt ${dm(d.rzeka.data)})` : '') : ''].filter(Boolean).join(' · ');
+  const mo = +d.date.slice(5, 7), extra = (curMeta().sceny_dodatkowe || []).map(dm);
+  const t = new Date(d.date + 'T12:00:00');
+  box.innerHTML = `<div class="row" style="margin:4px 0"><b>${WD[t.getDay()]} ${t.getDate()}.${String(t.getMonth() + 1).padStart(2, '0')}</b>` +
+    `<span class="muted">${useCust ? (d.is_forecast ? 'wybrany dzień, prognoza' : 'wybrany dzień') : (d.is_forecast ? 'prognoza' : 'dziś')} · ${esc(ex)}</span></div>` +
+    `<div class="muted">${esc(VEH[veh]?.label || veh)}, teren otwarty:</div>` +
+    `<div class="stack"><div style="width:${s.GO || 0}%;background:var(--go)"></div><div style="width:${s.CAUTION || 0}%;background:var(--ca)"></div><div style="width:${s['NO-GO'] || 0}%;background:var(--ng)"></div></div>` +
+    `<div class="muted">GO ${s.GO ?? '–'}% · CAUTION ${s.CAUTION ?? '–'}% · <b>NO-GO ${s['NO-GO'] ?? '–'}%</b></div>` +
+    (view === 'strefy' && lastZones && lastZones.dzien === d.date && lastZones.pojazd === veh ? (() => { const f = lastZones.features.filter(x => x.properties.status === 'NO-GO' && x.properties.rodzaj === 'teren');
+      return `<div class="muted">Strefy NO-GO z gruntu: ${f.length}, razem ${String(lastZones.suma_ha['NO-GO']).replace('.', ',')} ha (pomijam plamy poniżej ${String(lastZones.min_ha).replace('.', ',')} ha)</div>`; })() : '') +
+    (permLayer && permData ? (() => { const s = permData.suma_ha, fmt = v => String(Math.round(v)).replace('.', ',');
+      return `<div class="muted">Stałe przeszkody: las ${fmt(s.las)} ha` + (s.woda ? `, woda ${fmt(s.woda)} ha` : '') +
+        (permData.przeszkody_osm ? `, zabudowa ${fmt(s.zabudowa)} ha, tory ${fmt(s.tory)} ha` : ' (zabudowa i tory z OSM jeszcze niepobrane)') +
+        (permData.roslinnosc ? ` · las wg wysokości koron dla: ${esc(SHORT[veh] || veh)}` : ' · las: cały (wysokość koron jeszcze niepobrana)') + '</div>'; })() : '') +
+    (gw ? `<div class="muted">Woda gruntowa: ${gw}</div>` : '') +
+    (view === 'woda' ? '<div class="muted">Mapa: głębokość zwierciadła z modelu (granat – woda na powierzchni, niebieski – do 0,3 m, jasny – do 0,8 m; głębiej bez koloru).</div>' : '') +
+    `<div class="muted" style="margin-top:6px">Radar: scena ${esc(dm(curMeta().scene))}` + (extra.length ? ` + druga orbita ${esc(extra.join(', '))}` : '') + (useCust && cust ? ` (${cust.dni_od_sceny} dni wcześniej)` : '') +
+    `, waga ${Math.round(d.radar_waga * 100)}%` +
+    (curMeta().mnoznik_rci && curMeta().mnoznik_rci !== 1 ? ` · kalibracja ×${curMeta().mnoznik_rci}` : '') + `. Dotknij mapy, żeby zobaczyć, skąd status.</div>` +
+    (useCust && d.radar_waga < 0.35 ? '<div class="note">Daleko od sceny radaru: mapa opiera się głównie na modelu wody gruntowej i glebie.</div>' : '') +
+    (mo >= 3 && mo <= 5 && d.zwierciadlo_dno_m != null && (!d.zalew_rzeka || d.zalew_rzeka.wylaczona) ? '<div class="note">Wiosną zalane turzycowiska na torfach w dolinach radar widzi jako suche, a zalewu ze stanu rzeki tu nie liczymy (brak wodowskazu albo rzeka nie opisuje zalewu doliny) – mapa może tam zaniżać NO-GO.</div>' : '');
+}
+
+// ---------------------------------------------------------------- dotknięcie mapy: dlaczego taki status
+let whyPop = null, lastTap = null;
+async function explainAt(lat, lng, open = true) {
+  const d = curDay(); if (!d || !sel) return;
+  lastTap = L.latLng(lat, lng);
+  let r;
+  try { r = await api(`/api/teren/obszary/${sel}/punkt?lat=${lat}&lon=${lng}&dzien=${d.date}&pojazd=${veh}`); }
+  catch (e) { $('whyBox').innerHTML = `<div class="why muted">${esc(e.message)}</div>`; return; }
+  if (!r.w_obszarze) { $('whyBox').innerHTML = '<div class="why muted">Poza obszarem.</div>'; return; }
+  const st = r.status ? `<span class="st ${r.status}">${r.status}</span>` : '<span class="st NONE">brak oceny</span>';
+  let h = `<div class="why">${st} <b>${esc(SHORT[veh] || veh)}</b>, ${esc(d.date)}<ul>` + r.powody.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>';
+  if (r.gleba) {
+    const g = r.gleba;
+    h += `<div class="muted" style="margin-top:4px">Gleba: ${esc(g.nazwa)} (${esc(g.uscs)}; piasek ${g.piasek_pct}%, ił ${g.il_pct}%, próchnica ${String(g.prochnica_pct).replace('.', ',')}%)` +
+         (g.kompleks ? ` · kompleks ${esc(KOMPL[g.kompleks] || g.kompleks)}` : '') +
+         (r.nachylenie_deg != null ? ` · nachylenie ${String(r.nachylenie_deg).replace('.', ',')}°` : '') + '</div>';
+  }
+  h += `<div class="muted">${r.lat}, ${r.lon} <button class="link" id="whyMeasure">zmierz tutaj</button></div></div>`;
+  $('whyBox').innerHTML = h;
+  $('whyMeasure').onclick = () => { setTab('pomiar'); openForm(); fwSetPos(r.lat, r.lon); };
+  if (open) {
+    if (whyPop) map.closePopup(whyPop);
+    whyPop = L.popup({closeButton: false, autoPan: false, offset: [0, -2]}).setLatLng(lastTap)
+      .setContent(`${st} ${esc(r.rci != null ? 'RCI ' + Math.round(r.rci) + ' / ' + Math.round(r.vci) : (r.powody[0] || ''))}`).openOn(map);
+    if (tab !== 'mapa') setTab('mapa');
+  }
+}
+
+
+
+// ---------------------------------------------------------------- wszystkie obszary na mapie Polski
+let allLayer = null, allReq = 0, allGid = null;
+function clearAll() { allReq++; if (allLayer) map.removeLayer(allLayer); allLayer = null; }
+async function showAllOnMap(gid) {
+  if (typeof gid !== 'string') gid = null;
+  $('menu').classList.remove('on'); $('ovw').classList.remove('on'); ovwClear();
+  clearAreaLayers(); clearAll(); const req = allReq;
+  sel = null; M = null; D = null; $('areaName').textContent = 'Wszystkie obszary'; $('days').innerHTML = '';
+  $('dayBox').textContent = 'Ładuję obszary…';
+  let list = [];
+  try { list = (await api('/api/teren/obszary')).filter(a => a.status === 'done' && (!gid || a.grupa === gid)); } catch (e) { $('dayBox').textContent = e.message; return; }
+  if (gid) $('areaName').textContent = 'Strefa (kafle)';
+  allLayer = L.layerGroup().addTo(map); allGid = gid;
+  const bounds = L.latLngBounds([]), rows = [];
+  for (const a of list) {
+    if (req !== allReq) return;
+    try {
+      const m = await api('/api/teren/obszary/' + a.id);
+      const sh = areaShape(m); bounds.extend(sh.getBounds());
+      let s = {}, extra = '';
+      try {
+        const dd = await api(`/api/teren/obszary/${a.id}/mapy_dzienne`), d = (dd.days || [])[0];
+        if (req !== allReq) return;
+        if (d && m.warstwy) {
+          L.imageOverlay(`/api/teren/obszary/${a.id}/mapa_dzienna/${d.date}/${veh}.png`, m.warstwy.bounds, {opacity: $('opac').value / 100}).addTo(allLayer);
+          s = d.stats[veh] || {};
+        }
+      } catch (e) { extra = ' (brak mapy na dziś)'; }
+      const lab = `<b>${esc(a.name)}</b><br>NO-GO ${s['NO-GO'] ?? '–'}% · CAUTION ${s.CAUTION ?? '–'}%${extra}`;
+      const hit = L.polygon(sh.getLatLngs(), a.grupa ? {color: '#1C3A0E', weight: 1, dashArray: '4 4', fillOpacity: 0} : {color: '#1C3A0E', weight: 2, fillOpacity: 0}).addTo(allLayer);
+      if (a.grupa) hit.bindTooltip(esc(`${a.grupa_nazwa} ${a.kafel}`), {direction: 'top', className: 'allLab'});
+      else hit.bindTooltip(esc(a.name.split(' (')[0]), {permanent: true, direction: 'top', className: 'allLab'});
+      hit.bindPopup(lab + `<br><button class="link" data-open="${a.id}">otwórz obszar</button>`);
+      rows.push(`<div class="area" data-open="${a.id}"><b>${esc(a.name)}</b><div class="muted">GO ${s.GO ?? '–'}% · CAUTION ${s.CAUTION ?? '–'}% · <b>NO-GO ${s['NO-GO'] ?? '–'}%</b>${extra}</div></div>`);
+      $('dayBox').innerHTML = `<div class="muted">${esc(VEH[veh]?.label || veh)}, dziś. Dotknij obszaru, żeby go otworzyć.</div>` + rows.join('');
+      if (bounds.isValid()) map.fitBounds(bounds, {paddingTopLeft: [20, 120], paddingBottomRight: [20, 20], maxZoom: 10});
+    } catch (e) {}
+  }
+  if (!list.length) $('dayBox').textContent = 'Brak policzonych obszarów.';
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-open]'); if (t && allLayer) { map.closePopup(); select(t.dataset.open); } });
+$('allBtn').onclick = () => showAllOnMap(); $('allBtn2').onclick = () => showAllOnMap();
+
+// ---------------------------------------------------------------- przegląd wszystkich obszarów
+let ovwMaps = [], ovwReq = 0;
+function ovwClear() { for (const m of ovwMaps) m.remove(); ovwMaps = []; $('ovwGrid').innerHTML = ''; }
+async function openOverview() {
+  $('menu').classList.remove('on'); $('ovw').classList.add('on');
+  const vs = $('ovwVeh'); vs.innerHTML = '';
+  for (const k in VEH) { const o = document.createElement('option'); o.value = k; o.textContent = VEH[k].label; vs.appendChild(o); }
+  vs.value = veh; vs.onchange = () => { veh = vs.value; store('terenVeh', veh); drawChips(); refreshDay(); drawOverview(); };
+  drawOverview();
+}
+async function drawOverview() {
+  const req = ++ovwReq; ovwClear();
+  let list = [];
+  try { list = (await api('/api/teren/obszary')).filter(a => a.status === 'done'); } catch (e) { $('ovwGrid').textContent = e.message; return; }
+  if (!list.length) { $('ovwGrid').textContent = 'Brak policzonych obszarów.'; return; }
+  const cards = list.map(a => {
+    const c = document.createElement('div'); c.className = 'ovc';
+    c.innerHTML = '<div class="mini"></div><div class="inf"><b></b><div class="muted st">Ładowanie…</div></div>';
+    c.querySelector('b').textContent = a.name;
+    c.onclick = () => { $('ovw').classList.remove('on'); ovwClear(); select(a.id); };
+    $('ovwGrid').appendChild(c); return [a, c];
+  });
+  for (const [a, c] of cards) {                       // po kolei: nie liczymy pięciu obszarów naraz
+    if (req !== ovwReq) return;
+    const st = c.querySelector('.st');
+    try {
+      const m = await api('/api/teren/obszary/' + a.id);
+      const mm = L.map(c.querySelector('.mini'), {zoomControl: false, attributionControl: false, dragging: false,
+        scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false});
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19}).addTo(mm);
+      const sh = areaShape(m).addTo(mm); mm.fitBounds(sh.getBounds(), {padding: [6, 6]}); ovwMaps.push(mm);
+      const dd = await api(`/api/teren/obszary/${a.id}/mapy_dzienne`);
+      if (req !== ovwReq) return;
+      const d = (dd.days || [])[0]; if (!d || !m.warstwy) { st.textContent = 'Brak mapy na dziś.'; continue; }
+      L.imageOverlay(`/api/teren/obszary/${a.id}/mapa_dzienna/${d.date}/${veh}.png`, m.warstwy.bounds, {opacity: .7}).addTo(mm);
+      sh.bringToFront();
+      const s = d.stats[veh] || {}, dm = x => x ? `${+x.slice(8, 10)}.${x.slice(5, 7)}` : '?';
+      st.innerHTML = `<div class="stack"><div style="width:${s.GO || 0}%;background:var(--go)"></div><div style="width:${s.CAUTION || 0}%;background:var(--ca)"></div><div style="width:${s['NO-GO'] || 0}%;background:var(--ng)"></div></div>` +
+        `GO ${s.GO ?? '–'}% · CAUTION ${s.CAUTION ?? '–'}% · <b>NO-GO ${s['NO-GO'] ?? '–'}%</b><br>radar ${esc(dm(dd.scene))}` +
+        ((dd.sceny_dodatkowe || []).length ? ` + ${esc(dd.sceny_dodatkowe.map(dm).join(', '))}` : '') +
+        (d.rzeka ? ` · ${esc(d.rzeka.rzeka || '')} ${d.rzeka.stan_cm} cm` : '');
+    } catch (e) { st.textContent = e.message; }
+  }
+}
+$('ovwBtn').onclick = openOverview;
+
+// ---------------------------------------------------------------- kliknięcia mapy według trybu
+const kmTxt = n => n.toFixed(1).replace('.', ',');
+const MAX_CORNERS = 80;
+function areaShape(meta) {
+  const ring = wktRing(meta && meta.geometry_wkt);
+  const opt = {color: '#1C3A0E', weight: 2, fill: false, interactive: false};
+  if (ring) return L.polygon(ring, opt);
+  const b = meta.bbox_wgs;
+  return L.rectangle([[b[1], b[0]], [b[3], b[2]]], opt);
+}
+function wktRing(wkt) {
+  const m = /POLYGON\s*\(\(([^)]+)\)\)/i.exec(wkt || '');
+  if (!m) return null;
+  const pts = m[1].split(',').map(s => { const [lon, lat] = s.trim().split(/\s+/).map(Number); return [lat, lon]; })
+    .filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+  if (pts.length >= 2 && pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]) pts.pop();
+  return pts.length >= 3 ? pts : null;
+}
+function clearDraft() {
+  if (draft) { map.removeLayer(draft.group); draft = null; }
+}
+function drawHint() {
+  if (!corners.length) return 'Dotknij pierwszego narożnika';
+  if (corners.length < 3) return `Punkt ${corners.length}. Potrzeba jeszcze ${3 - corners.length}, żeby zamknąć kształt.`;
+  return `Punkt ${corners.length}. Kolejny narożnik, klik w 1, albo Zamknij.`;
+}
+function showPoly(cursor) {
+  const pts = corners.slice();
+  if (cursor && (!corners.length || cursor.distanceTo(corners[corners.length - 1]) > 1)) pts.push(cursor);
+  if (!draft) {
+    const group = L.layerGroup().addTo(map);
+    const halo = L.polyline([], {pane: 'draft', color: '#fff', weight: 9, interactive: false}).addTo(group);
+    const line = L.polyline([], {pane: 'draft', color: '#1C3A0E', weight: 3, interactive: false}).addTo(group);
+    const fill = L.polygon([], {pane: 'draft', color: '#1C3A0E', weight: 3, fillColor: '#d6f56a', fillOpacity: .42, interactive: false}).addTo(group);
+    draft = {group, halo, line, fill, pins: L.layerGroup().addTo(group), pinN: -1};
+  }
+  const latlngs = pts.map(p => [p.lat, p.lng]);
+  const closed = latlngs.length >= 2 ? latlngs.concat([latlngs[0]]) : latlngs;
+  draft.halo.setLatLngs(latlngs.length >= 3 ? closed : latlngs);
+  draft.line.setLatLngs(latlngs.length >= 3 ? closed : latlngs);
+  if (latlngs.length >= 3) {
+    draft.fill.setLatLngs(latlngs);
+    const b = L.latLngBounds(latlngs);
+    const w = map.distance(b.getSouthWest(), b.getSouthEast()) / 1000, h = map.distance(b.getSouthWest(), b.getNorthWest()) / 1000;
+    if (!draft.fill.getTooltip()) draft.fill.bindTooltip('', {permanent: true, direction: 'center', className: 'draft-tip', opacity: 1});
+    draft.fill.setTooltipContent(`${kmTxt(w)} × ${kmTxt(h)} km`);
+    draft.fill.openTooltip();
+  } else { draft.fill.setLatLngs([]); draft.fill.closeTooltip(); }
+  if (draft.pinN !== corners.length) {
+    draft.pins.clearLayers();
+    corners.forEach((p, i) => L.marker(p, {pane: 'draft', interactive: false, icon: L.divIcon({
+      className: 'draft-pin', html: `<b>${i + 1}</b>`, iconSize: [32, 32], iconAnchor: [16, 16]})}).addTo(draft.pins));
+    draft.pinN = corners.length;
+  }
+}
+function nearFirst(ll) {
+  if (corners.length < 3) return false;
+  return map.latLngToContainerPoint(corners[0]).distanceTo(map.latLngToContainerPoint(ll)) < 18;
+}
+function stopDraw() {
+  mode = null; corners = [];
+  map.getContainer().classList.remove('drawing');
+  hint('');
+}
+function undoDraw() {
+  corners.pop();
+  if (draft) draft.pinN = -1;
+  if (!corners.length) { clearDraft(); hint(drawHint()); return; }
+  showPoly(null); hint(drawHint());
+}
+function finishDraw() {
+  if (corners.length < 3) return;
+  showPoly(null);
+  mode = null;
+  map.getContainer().classList.remove('drawing');
+  hint('');
+  setTimeout(createArea, 40);
+}
+map.on('mousemove', e => {
+  if (mode !== 'draw' || !corners.length) return;
+  if (map.dragging && map.dragging.moving && map.dragging.moving()) return;
+  showPoly(e.latlng);
+});
+map.on('click', e => {
+  const {lat, lng} = e.latlng;
+  if (mode === 'draw') {
+    if (nearFirst(e.latlng)) { finishDraw(); return; }
+    if (corners.length >= MAX_CORNERS) { hint(`Najwyżej ${MAX_CORNERS} narożników. Zamknij kształt.`); return; }
+    corners.push(e.latlng);
+    showPoly(null);
+    hint(drawHint());
+    return;
+  }
+  if (mode === 'fwPick') { mode = null; hint(''); fwSetPos(lat, lng); return; }
+  if (mode === 'route') {
+    rtPts.push([lat, lng]); rtLayers.push(L.circleMarker(e.latlng, {radius: 7, color: '#1C3A0E', fillColor: '#fff', fillOpacity: 1, weight: 3}).addTo(map));
+    if (rtPts.length === 1 && rtDest) { rtPts.push(rtDest); rtLayers.push(L.circleMarker(rtDest, {radius: 7, color: '#1C3A0E', fillColor: '#fff', fillOpacity: 1, weight: 3}).addTo(map)); rtDest = null; }
+    if (rtPts.length === 1) { hint('Dotknij celu'); return; }
+    mode = null; hint(''); rtRun(); return;
+  }
+  explainAt(lat, lng, true);
+});
+addEventListener('keydown', e => {
+  if (mode !== 'draw' || (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA'))) return;
+  if (e.key === 'Escape') { clearDraft(); stopDraw(); }
+  if (e.key === 'Backspace') { e.preventDefault(); undoDraw(); }
+  if (e.key === 'Enter') finishDraw();
+});
+
+// ---------------------------------------------------------------- nowy obszar
+$('drawCancel').onclick = () => { clearDraft(); stopDraw(); };
+$('drawUndo').onclick = undoDraw;
+$('drawClose').onclick = finishDraw;
+$('draw').onclick = () => {
+  $('menu').classList.remove('on'); clearDraft(); corners = [];
+  mode = 'draw'; map.getContainer().classList.add('drawing'); sheet('min');
+  hint(drawHint());
+};
+async function createArea() {
+  if (corners.length < 3) return;
+  const b = L.latLngBounds(corners.map(c => [c.lat, c.lng]));
+  const w = map.distance(b.getSouthWest(), b.getSouthEast()) / 1000, h = map.distance(b.getSouthWest(), b.getNorthWest()) / 1000;
+  const name = $('newName').value.trim() || 'Obszar';
+  const skala = Math.max(1, (w * h) / (12 * 12));
+  const nk = Math.ceil(w / 40) * Math.ceil(h / 40), duzy = Math.max(w, h) > 50;
+  const czas = duzy ? `ok. ${Math.round(nk * 30 / 60)}–${Math.round(nk * 45 / 60)} godzin (${nk} kafli liczonych po kolei)`
+    : skala < 1.3 ? '15–40 minut' : `ok. ${Math.round(15 * skala)}–${Math.round(40 * skala)} minut`;
+  const ring = corners.map(c => `${c.lng} ${c.lat}`);
+  ring.push(`${corners[0].lng} ${corners[0].lat}`);
+  if (!confirm(`Policzyć „${name}”? Wielokąt o ${corners.length} narożnikach, prostokąt opisany ${kmTxt(w)} × ${kmTxt(h)} km. Pobranie archiwum trwa ${czas}. Ocena tylko wewnątrz wielokąta.`)) { clearDraft(); corners = []; return; }
+  try {
+    const m = await api('/api/teren/obszary', {method: 'POST', body: JSON.stringify({name, geometry_wkt: `POLYGON((${ring.join(',')}))`})});
+    clearDraft(); corners = []; $('newName').value = '';
+    if (m.grupa === true) { alert(`Obszar podzielony na ${m.kafle.length} kafli (siatka ${m.siatka[0]} × ${m.siatka[1]}, kafel ok. ${String(m.kafel_km[0]).replace('.', ',')} × ${String(m.kafel_km[1]).replace('.', ',')} km). Liczą się po kolei; postęp w menu obszarów.`); loadAreas(); }
+    else select(m.id);
+  } catch (err) { alert(err.message); clearDraft(); corners = []; }
+}
+
+// ---------------------------------------------------------------- podsumowanie, warstwy, akcje w menu
+function drawSummary() {
+  $('selTools').hidden = !M; if (!M) return;
+  $('selTitle').textContent = M.name;
+  const s = M.summary;
+  if (!s) { $('summary').textContent = M.status === 'error' ? 'Błąd: ' + M.error : 'Liczenie w toku.'; return; }
+  let h = `Ostatnia scena ${esc(s.ostatnia_scena)} · ${s.scen} scen · las ${Math.round(s.las_udzial * 100)}%` + (s.woda_udzial ? ` · woda ${Math.round(s.woda_udzial * 100)}%` : '');
+  if (s.gleba_udzialy) h += '<br>Gleby terenu otwartego: ' + Object.entries(s.gleba_udzialy).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1])
+    .slice(0, 5).map(([k, v]) => `${esc(SOIL_PL[k] || k)} ${v}%`).join(', ');
+  if (s.dopasowanie_r != null) h += `<br>Zgodność radaru z bilansem wodnym r = ${String(s.dopasowanie_r).replace('.', ',')}`;
+  $('summary').innerHTML = h;
+}
+function drawExtra() {
+  const box = $('extra'); box.innerHTML = '';
+  if (!M?.warstwy) { box.textContent = 'Po zakończeniu liczenia.'; return; }
+  for (const name of Object.keys(LAYER_NAMES)) {
+    if (!M.warstwy.layers.includes(name)) continue;
+    const lab = document.createElement('label'), cb = document.createElement('input'); cb.type = 'checkbox';
+    cb.onchange = () => {
+      if (cb.checked) extraOv[name] = L.imageOverlay(`/api/teren/obszary/${sel}/warstwa/${name}.png`, M.warstwy.bounds, {opacity: .8}).addTo(map);
+      else if (extraOv[name]) { map.removeLayer(extraOv[name]); delete extraOv[name]; }
+    };
+    lab.append(cb, document.createTextNode(LAYER_NAMES[name])); box.appendChild(lab);
+  }
+}
+$('dayRe').onclick = () => { $('menu').classList.remove('on'); loadDaily(true); };
+$('refresh').onclick = async () => { if (!confirm('Przeliczyć obszar od zera? Potrwa to kilkanaście minut.')) return;
+  try { await api(`/api/teren/obszary/${sel}/odswiez`, {method: 'POST'}); $('menu').classList.remove('on'); select(sel); } catch (e) { alert(e.message); } };
+$('del').onclick = async () => {
+  if (!sel || !confirm(`Usunąć obszar „${M?.name}” i wszystkie jego dane? Tego nie da się cofnąć.`)) return;
+  try { await api(`/api/teren/obszary/${sel}`, {method: 'DELETE'}); clearAreaLayers(); sel = null; M = null; D = null; store('terenArea', '');
+        $('areaName').textContent = 'Wybierz obszar'; $('days').innerHTML = ''; $('dayBox').textContent = 'Wybierz obszar z menu u góry.'; drawSummary(); loadAreas(); }
+  catch (e) { alert(e.message); }
+};
+
+// ---------------------------------------------------------------- kalibracja
+async function loadCalibration() {
+  const box = $('calBox'), id = sel;
+  let p;
+  try { p = await api(`/api/teren/obszary/${id}/kalibracja`); } catch (e) { box.textContent = e.message; return; }
+  let h = `Pomiarów ${p.pomiarow} (użytecznych ${p.uzytecznych}). Mnożnik nośności: <b>×${p.obecny_mnoznik}</b>.`;
+  if (p.proponowany_mnoznik) {
+    h += `<br>Propozycja: <b>×${p.proponowany_mnoznik}</b>. ${esc(p.uzasadnienie)}`;
+    h += p.gotowe ? `<div class="row"><button id="calApply" class="pri">Zastosuj ×${p.proponowany_mnoznik}</button></div>`
+                  : `<div class="note">Za mało pomiarów (jest ${p.uzytecznych}, potrzeba ${p.minimum}). Propozycja tylko poglądowo.</div>`;
+  } else h += `<div class="note">Propozycja kalibracji od ${p.minimum} pomiarów.</div>`;
+  if (p.obecny_mnoznik !== 1) h += '<div class="row"><button id="calOff">Wyłącz kalibrację</button></div>';
+  box.innerHTML = h;
+  const go = async m => { box.textContent = 'Zapisuję i przeliczam mapy…';
+    try { await api(`/api/teren/obszary/${id}/kalibracja`, {method: 'POST', body: JSON.stringify({mnoznik: m})}); await loadDaily(true); loadCalibration(); }
+    catch (e) { box.textContent = e.message; } };
+  if ($('calApply')) $('calApply').onclick = () => go(p.proponowany_mnoznik);
+  if ($('calOff')) $('calOff').onclick = () => go(null);
+}
+
+// ---------------------------------------------------------------- GPS
+let gpsWatch = null, gpsDot = null, gpsAcc = null, gpsCentered = false;
+$('gpsBtn').onclick = () => {
+  if (gpsWatch !== null) { map.setView([myPos.lat, myPos.lng], Math.max(map.getZoom(), 15)); return; }
+  if (!navigator.geolocation) { alert('Przeglądarka nie udostępnia GPS (na telefonie potrzebne HTTPS).'); return; }
+  $('gpsBtn').classList.add('on'); hint('Szukam pozycji…');
+  gpsWatch = navigator.geolocation.watchPosition(p => {
+    myPos = L.latLng(p.coords.latitude, p.coords.longitude); hint('');
+    if (!gpsDot) { gpsAcc = L.circle(myPos, {radius: p.coords.accuracy, weight: 1, color: '#2b7bba', fillOpacity: .1, interactive: false}).addTo(map);
+                   gpsDot = L.circleMarker(myPos, {radius: 7, color: '#fff', weight: 2, fillColor: '#2b7bba', fillOpacity: 1, interactive: false}).addTo(map); }
+    gpsDot.setLatLng(myPos); gpsAcc.setLatLng(myPos).setRadius(p.coords.accuracy);
+    if (!gpsCentered) { gpsCentered = true; map.setView(myPos, Math.max(map.getZoom(), 15)); }
+    drawNav();
+  }, e => { hint(''); alert('GPS niedostępny: ' + e.message); $('gpsBtn').classList.remove('on'); navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; },
+  {enableHighAccuracy: true, maximumAge: 5000, timeout: 30000});
+};
+
+// ---------------------------------------------------------------- przeprawy
+const XING_SVG = {
+  most: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16V11h3v5M17 16V11h3v5M7 13h10M7 13c0-4 10-4 10 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  przepust: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 15h18M7 15v-2a5 5 0 0 1 10 0v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  brod: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0M3 15c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+};
+const xingLayer = L.layerGroup().addTo(map);
+let xingReq = 0, xingFeats = [];
+function clearXings() { xingReq++; xingFeats = []; xingLayer.clearLayers(); }
+function xingWord(p) { return p.rodzaj === 'brod' ? 'bród' : (p.rodzaj === 'most' ? 'most' : 'przepust'); }
+function xingShown(p) {
+  if (p.rodzaj === 'brod' || p.rodzaj === 'most') return true;
+  const z = map.getZoom();
+  if (p.ciek === 'rzeka' || p.ciek === 'strumień') return z >= 15;
+  return z >= 16;
+}
+function xingCount(list) {
+  const pl = (n, one, few, many) => { const d = n % 10, h = n % 100; return n + ' ' + (n === 1 ? one : (d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many)); };
+  return ['most', 'przepust', 'brod'].map(k => {
+    const n = list.filter(p => p.rodzaj === k).length;
+    return n ? pl(n, k === 'brod' ? 'bród' : k, k === 'most' ? 'mosty' : k === 'brod' ? 'brody' : 'przepusty', k === 'most' ? 'mostów' : k === 'brod' ? 'brodów' : 'przepustów') : '';
+  }).filter(Boolean).join(', ');
+}
+function xingMarker(p, lat, lon) {
+  const river = p.ciek === 'rzeka', mark = p.rodzaj === 'most' || p.rodzaj === 'brod', word = xingWord(p);
+  const size = mark ? 26 : 16;
+  const cls = 'xing' + (river ? ' river' : '') + (p.rodzaj === 'brod' ? ' brod' : '') + (mark ? '' : ' dot');
+  const html = `<div class="${cls}">${XING_SVG[p.rodzaj] || XING_SVG.przepust}</div>`;
+  const icon = L.divIcon({className: 'leaflet-div-icon xing-wrap', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2]});
+  const tip = `${word} przez ${p.ciek || 'ciek'}` + (p.nawierzchnia ? `, ${p.nawierzchnia}` : '') +
+    (p.maxweight_t != null ? `, ograniczenie ${String(p.maxweight_t).replace('.', ',')} t` : '') +
+    (p.dlugosc_m ? `, ok. ${p.dlugosc_m} m` : '');
+  return L.marker([lat, lon], {icon, zIndexOffset: mark ? 600 : (river ? 400 : 200)}).bindTooltip(esc(tip));
+}
+function drawXings() {
+  xingLayer.clearLayers();
+  if (!$('xingOn').checked) return;
+  for (const f of xingFeats) {
+    if (!xingShown(f.properties)) continue;
+    const [lon, lat] = f.geometry.coordinates;
+    xingMarker(f.properties, lat, lon).addTo(xingLayer);
+  }
+}
+async function loadXings() {
+  const n = ++xingReq, id = sel;
+  xingFeats = []; xingLayer.clearLayers();
+  if (!$('xingOn').checked || !id) return;
+  let fc;
+  try { fc = await api(`/api/teren/obszary/${id}/przeprawy`); } catch (e) { return; }
+  if (n !== xingReq || sel !== id) return;
+  xingFeats = fc.features || [];
+  drawXings();
+}
+$('xingOn').onchange = loadXings;
+map.on('zoomend', () => { if (xingFeats.length) drawXings(); });
+
+// ---------------------------------------------------------------- trasa
+let rtPts = [], rtLayers = [];
+function rtReset() { for (const l of rtLayers) map.removeLayer(l); rtLayers = []; rtPts = []; rtDest = null; if (mode === 'route') { mode = null; hint(''); } }
+try { $('rtConf').value = recall('terenConf') || ''; $('rtPass').value = recall('terenPass') || 1; $('rtWidth').value = recall('terenWidth') || ''; } catch (e) {}
+for (const [el, k] of [['rtPass', 'terenPass'], ['rtWidth', 'terenWidth']])
+  $(el).onchange = () => { store(k, $(el).value); if (rtPts.length === 2) { for (const l of rtLayers) map.removeLayer(l); rtLayers = []; rtRun(); } };
+$('rtConf').onchange = () => { store('terenConf', $('rtConf').value); if (rtPts.length === 2) { for (const l of rtLayers) map.removeLayer(l); rtLayers = []; rtRun(); } };
+$('rtClear').onclick = () => { rtReset(); $('rtOut').textContent = ''; };
+$('rtPick').onclick = () => { if (!D) return alert('Najpierw wybierz policzony obszar.'); rtReset(); mode = 'route'; hint('Dotknij startu'); sheet('min'); };
+$('rtGps').onclick = () => {
+  if (!D) return alert('Najpierw wybierz policzony obszar.');
+  if (!myPos) { $('gpsBtn').click(); return alert('Włączam GPS. Spróbuj ponownie, gdy pojawi się niebieska kropka.'); }
+  rtReset(); rtPts.push([myPos.lat, myPos.lng]); mode = 'route'; hint('Dotknij celu'); sheet('min');
+};
+const RT_COL = {utwardzona: '#3b6ea8', szutrowa: '#6a9f3a', gruntowa: '#2e9e44', teren: '#2e9e44'};
+async function rtRun() {
+  const out = $('rtOut'), d = curDay();
+  setTab('trasa'); out.textContent = 'Liczenie trasy… (za pierwszym razem pobieram drogi z OpenStreetMap, to może potrwać minutę)';
+  let r;
+  try { r = await api(`/api/teren/obszary/${sel}/trasa`, {method: 'POST', body: JSON.stringify({start: rtPts[0], cel: rtPts[1], pojazd: veh, dzien: d ? d.date : null, pewnosc: $('rtConf').value ? +$('rtConf').value : null, przejazdy: Math.max(1, Math.min(50, +$('rtPass').value || 1)), szerokosc_m: $('rtWidth').value ? +$('rtWidth').value : null})}); }
+  catch (e) { out.textContent = e.message; return; }
+  const alt = r.tylko_utwardzone, t = r.trasa, drawn = [];
+  if (alt.znaleziona) {
+    const a = L.geoJSON(alt.geojson, {style: {color: '#555', weight: 3, dashArray: '6 6', opacity: .8}, interactive: false}).addTo(map);
+    rtLayers.push(a); drawn.push(a);
+  }
+  if (t.znaleziona) {
+    const g = L.geoJSON(t.geojson, {style: f => { const p = f.properties;
+      if (p.przeprawa) return {color: '#0e4d78', weight: 9, opacity: 1};
+      return {color: p.status === 'CAUTION' ? '#f2b72e' : RT_COL[p.nawierzchnia], weight: 6, dashArray: p.nawierzchnia === 'teren' ? '2 7' : null, opacity: .95}; },
+      onEachFeature: (f, l) => { const p = f.properties;
+        l.bindTooltip(`${p.nawierzchnia}, ${p.status}${p.przeprawa ? `, ${p.przeprawa === 'brod' ? 'bród' : p.przeprawa}${p.ciek ? ' przez ' + p.ciek : ''}` : ''}, ${p.dlugosc_m} m`); }}).addTo(map);
+    rtLayers.push(g); drawn.push(g);
+    for (const w of t.slabe_miejsca) rtLayers.push(L.circleMarker([w.lat, w.lon], {radius: 8, color: '#d7301f', weight: 3, fill: false}).bindTooltip(esc(w.powod)).addTo(map));
+    for (const p of (t.przeprawy || [])) {
+      if ((p.rodzaj === 'most' || p.rodzaj === 'przepust') && $('xingOn').checked) continue;
+      rtLayers.push(xingMarker(p, p.lat, p.lon).addTo(map));
+    }
+  }
+  const shown = t.znaleziona ? t : (alt.znaleziona ? alt : null);
+  if (shown && shown.poczatek && shown.koniec) {
+    const gap = shown === alt;
+    const ends = [[shown.poczatek, 'A', rtPts[0], gap ? 'Początek szarej trasy, tu wjeżdża się na drogę' : 'Początek trasy'],
+                  [shown.koniec, 'B', rtPts[1], gap ? 'Koniec szarej trasy, tu zjeżdża się z drogi' : 'Koniec trasy']];
+    for (const [pt, letter, user, title] of ends) {
+      const html = `<div class="rtend">${letter}</div>`;
+      const icon = L.divIcon({className: 'leaflet-div-icon rtend-wrap', html, iconSize: [28, 28], iconAnchor: [14, 14]});
+      rtLayers.push(L.marker(pt, {icon, zIndexOffset: 900}).bindTooltip(esc(title)).addTo(map));
+      if (map.distance(pt, user) > 40)
+        rtLayers.push(L.polyline([pt, user], {color: '#1C3A0E', weight: 2, dashArray: '2 7', opacity: .9, interactive: false}).addTo(map));
+    }
+  }
+  if (drawn.length || rtPts.length) {
+    const b = L.latLngBounds(rtPts);
+    for (const l of drawn) if (l.getBounds().isValid()) b.extend(l.getBounds());
+    const desk = innerWidth >= 900;
+    map.fitBounds(b, desk
+      ? {padding: [28, 28]}
+      : {paddingTopLeft: [16, 120], paddingBottomRight: [16, 24]});
+  }
+  const off = t.znaleziona ? (t.km_wg_nawierzchni.teren ? t.km_wg_nawierzchni.teren.GO + t.km_wg_nawierzchni.teren.CAUTION : 0) : 0;
+  let h = `<b>${esc(VEH[veh]?.label || veh)}</b>${r.przejazdy > 1 ? ` × ${r.przejazdy} (kolumna, wymagana nośność VCI ${r.vci})` : ''}${r.szerokosc_m ? `, korytarz ${r.szerokosc_m} m poza drogami` : ''}, ${esc(r.dzien)}<br>`;
+  h += t.znaleziona ? `<span style="font-size:17px"><b>${String(t.dlugosc_km).replace('.', ',')} km · ok. ${t.czas_min} min</b></span>` +
+       `<br>${off ? off.toFixed(1).replace('.', ',') + ' km poza drogami' : 'cała po drogach'}` + (t.slabe_miejsca.length ? ` · słabe miejsca: ${t.slabe_miejsca.length} (czerwone kółka)` : '') +
+       ((t.przeprawy || []).length ? `<br>Przeprawy: ${xingCount(t.przeprawy)}` : '') +
+       (t.szansa_przejazdu != null ? `<br><b>Szansa przejazdu: ${Math.round(t.szansa_przejazdu * 100)}%</b>${r.pewnosc ? ` (trasa z zapasem ${Math.round(r.pewnosc * 100)}%)` : ''}` : '')
+       : `Trasa: brak (${esc(t.powod)})`;
+  h += '<br>' + (alt.znaleziona ? `Tylko drogi utwardzone (szara): ${String(alt.dlugosc_km).replace('.', ',')} km, ok. ${alt.czas_min} min` + (alt.szansa_przejazdu != null ? `, szansa ${Math.round(alt.szansa_przejazdu * 100)}%` : '') +
+    (alt.dojazd_do_drogi_m > 100 ? ` + dojście do drogi ${(alt.dojazd_do_drogi_m / 1000).toFixed(1).replace('.', ',')} km` : '') : `Tylko drogi utwardzone: brak (${esc(alt.powod)})`);
+  if (r.pewnosc && t.znaleziona && t.szansa_przejazdu < r.pewnosc) h += `<div class="note">Tej pewności (${Math.round(r.pewnosc * 100)}%) nie da się osiągnąć poza drogami utwardzonymi: ryzyko wynika głównie z niepewności całej mapy (wspólnej dla wszystkich dróg gruntowych). ${alt.znaleziona ? 'Pewniejsza jest szara trasa po drogach utwardzonych.' : ''}</div>`;
+  if (t.znaleziona && (t.start_przesuniety || t.cel_przesuniety)) h += '<div class="note">A i B to początek i koniec przejazdu. Kropkowana kreska to dojście od wskazanego punktu.</div>';
+  else if (!t.znaleziona && alt.znaleziona) h += '<div class="note">A i B to początek i koniec szarej trasy. Kropkowana kreska prowadzi od wskazanego punktu i nie jest przejazdem.</div>';
+  out.innerHTML = h + `<div class="note">${esc(r.uwaga)} ${esc(r.szansa_opis || '')}</div>`;
+  if (document.body.classList.contains('min')) sheet('');
+}
+
+// ---------------------------------------------------------------- pomiary
+let fwKind = 'penetrometr', fwPos = null, fwMarker = null, fwLayers = [], fwRows = [];
+const RES_PL = {przejechal: 'przejechał', z_trudem: 'z trudem', zakopal: 'zakopał się'};
+const RES_COL = {przejechal: '#2e9e44', z_trudem: '#f2b72e', zakopal: '#d7301f'};
+for (const b of $('fwKind').children) b.onclick = () => {
+  fwKind = b.dataset.k; for (const x of $('fwKind').children) x.classList.toggle('on', x === b);
+  $('fwPen').hidden = fwKind !== 'penetrometr'; $('fwDrive').hidden = fwKind !== 'przejazd'; $('fwForest').hidden = fwKind !== 'las'; $('fwTrack').hidden = fwKind !== 'dukt';
+};
+function setKind(k) { const b = [...$('fwKind').children].find(x => x.dataset.k === k); if (b) b.onclick(); }
+function fwSetPos(lat, lon, acc) {
+  fwPos = [lat, lon];
+  if (fwMarker) map.removeLayer(fwMarker);
+  fwMarker = L.marker([lat, lon]).addTo(map);
+  $('fwPos').textContent = `Pozycja: ${(+lat).toFixed(5)}, ${(+lon).toFixed(5)}` + (acc ? ` (±${Math.round(acc)} m)` : '');
+}
+function openForm() {
+  if (!sel) return alert('Najpierw wybierz obszar.');
+  $('fwForm').hidden = false; $('fwOut').textContent = '';
+  $('fwDay').value = new Date().toISOString().slice(0, 10);
+  const vs = $('fwVeh');
+  if (!vs.options.length) for (const [k, v] of Object.entries(VEH)) { const o = document.createElement('option'); o.value = k; o.textContent = v.label; vs.appendChild(o); }
+  vs.value = veh;
+  if (myPos && !fwPos) fwSetPos(myPos.lat, myPos.lng);
+  sheet('big');
+}
+const TOC_PL = {droga_gruntowa: 'droga gruntowa', przesieka_terenowym: 'przesieka tylko terenowym', zarosniety: 'zarośnięty', brak_duktu: 'brak duktu'};
+const FOC_PL = {ciezki_przejedzie: 'ciężki gąsienicowy przejedzie', ciezki_z_trudem: 'ciężki gąsienicowy z trudem', nieprzejezdny: 'nieprzejezdny'};
+function closeForm() { $('fwFH').value = ''; $('fwFD').value = ''; $('fwFS').value = ''; $('fwForm').hidden = true; if (fwMarker) { map.removeLayer(fwMarker); fwMarker = null; } fwPos = null; $('fwPhoto').value = ''; $('fwVals').value = ''; $('fwNote').value = ''; $('fwRut').value = ''; }
+$('fwNew').onclick = openForm;
+$('fwCancel').onclick = closeForm;
+$('fwPick').onclick = () => { mode = 'fwPick'; hint('Dotknij miejsca pomiaru'); sheet('min'); };
+$('fwGps').onclick = () => {
+  if (!navigator.geolocation) return alert('Przeglądarka nie udostępnia GPS.');
+  $('fwPos').textContent = 'Szukam pozycji…';
+  navigator.geolocation.getCurrentPosition(p => fwSetPos(p.coords.latitude, p.coords.longitude, p.coords.accuracy),
+    e => { $('fwPos').textContent = 'GPS niedostępny: ' + e.message; }, {enableHighAccuracy: true, timeout: 20000});
+};
+$('fwSave').onclick = async () => {
+  const out = $('fwOut');
+  if (!fwPos) { out.textContent = 'Najpierw ustal pozycję.'; return; }
+  if (fwKind === 'penetrometr' && !$('fwVals').value.trim()) { out.textContent = 'Wpisz co najmniej jeden odczyt.'; return; }
+  const rec = {rodzaj: fwKind, lat: fwPos[0], lon: fwPos[1], dzien: $('fwDay').value, woda_na_powierzchni: $('fwWater').checked,
+               zamarzniete: $('fwFrozen').checked, uwagi: $('fwNote').value};
+  if (fwKind === 'przejazd') Object.assign(rec, {pojazd: $('fwVeh').value, wynik: $('fwRes').value, przejazdy: +$('fwPass').value || 1, koleina_cm: $('fwRut').value});
+  else if (fwKind === 'las') Object.assign(rec, {ocena: $('fwFOcena').value, wysokosc_m: $('fwFH').value, piersnica_cm: $('fwFD').value, odstep_m: $('fwFS').value});
+  else if (fwKind === 'dukt') Object.assign(rec, {ocena: $('fwTOcena').value, szerokosc_m: $('fwTW').value, nawierzchnia: $('fwTS').value});
+  else Object.assign(rec, {jednostka: $('fwUnit').value, odczyty: $('fwVals').value});
+  const fd = new FormData(); fd.append('dane', JSON.stringify(rec));
+  const ph = $('fwPhoto').files[0]; if (ph) fd.append('zdjecie', ph);
+  out.textContent = 'Zapisywanie…';
+  const offline = async () => {
+    await qPut({obszar: sel, dane: rec, zdjecie: ph || null, nazwa: ph ? ph.name : null, czas: new Date().toISOString()});
+    out.textContent = 'Brak zasięgu: pomiar zapisany w telefonie, wyślę go po odzyskaniu sieci.'; closeForm(); showQueue();
+  };
+  if (!navigator.onLine) return offline();
+  try {
+    let r;
+    try { r = await api(`/api/teren/obszary/${sel}/pomiary`, {method: 'POST', body: fd}); }
+    catch (e) { if (e instanceof TypeError || e.message.includes('Brak zasięgu')) return offline(); throw e; }
+    const mp = r.mapa;
+    out.textContent = 'Zapisano. ' + (r.rodzaj === 'dukt' ? `Dukt: ${TOC_PL[r.ocena] || r.ocena}.` : r.rodzaj === 'las' ? (r.mapa_las ? `Mapa: ${r.mapa_las.klasa}, korony ${r.mapa_las.wysokosc_m} m (${r.mapa_las.zrodlo}); model dla ciężkiego gąsienicowego: ${r.mapa_las.regula}.` : 'Brak danych o roślinności w tym miejscu.')
+      : !mp || mp.rci == null ? 'Brak mapy dla tego miejsca i dnia, pomiar nie wejdzie do kalibracji.'
+      : r.rodzaj === 'przejazd' ? `Mapa przewidywała RCI ${Math.round(mp.rci)} wobec wymaganych ${VEH[r.pojazd].vci1}; obserwacja: ${RES_PL[r.wynik]}.`
+      : `Mapa: RCI ${Math.round(mp.rci)}; pomiar ${Math.round(r.ci_psi)} psi (${Math.round(r.ci_psi * 6.895)} kPa).`);
+    closeForm(); loadFieldwork(); loadCalibration();
+  } catch (e) { out.textContent = e.message; }
+};
+function clearFw() { for (const l of fwLayers) map.removeLayer(l); fwLayers = []; }
+async function loadFieldwork() {
+  const id = sel; clearFw();
+  $('fwCsv').href = `/api/teren/obszary/${id}/pomiary.csv`;
+  try { fwRows = await api(`/api/teren/obszary/${id}/pomiary`); } catch (e) { return; }
+  if (sel !== id) return;
+  $('fwList').textContent = fwRows.length ? `${fwRows.length} pomiarów w tym obszarze (kółka na mapie).` : 'Brak pomiarów w tym obszarze.';
+  for (const r of fwRows) {
+    const col = r.rodzaj === 'przejazd' ? RES_COL[r.wynik] : r.rodzaj === 'las' ? '#1e6b3a' : r.rodzaj === 'dukt' ? '#d97a00' : '#6a3d9a', mp = r.mapa || {};
+    const html = r.rodzaj === 'dukt' ? `<b>${esc(r.dzien)}</b> · dukt: ${esc(TOC_PL[r.ocena] || r.ocena)}` + (r.szerokosc_m != null ? `<br>szerokość ${r.szerokosc_m} m` : '') + (r.nawierzchnia ? `<br>${esc(r.nawierzchnia)}` : '') +
+                 (r.uwagi ? `<br>${esc(r.uwagi)}` : '') + (r.zdjecie ? `<br><a target="_blank" href="/api/teren/obszary/${id}/pomiary/${esc(r.id)}/zdjecie">zdjęcie</a>` : '') + `<br><button class="link" data-del="${esc(r.id)}">usuń</button>`
+               : r.rodzaj === 'las' ? `<b>${esc(r.dzien)}</b> · las: ${esc(FOC_PL[r.ocena] || r.ocena)}` +
+                 [r.wysokosc_m != null ? `drzewa ${r.wysokosc_m} m` : '', r.piersnica_cm != null ? `pierśnica ${r.piersnica_cm} cm` : '', r.odstep_m != null ? `odstęp ${r.odstep_m} m` : ''].filter(Boolean).map(x => '<br>' + esc(x)).join('') +
+                 (r.mapa_las ? `<br>Mapa: ${esc(r.mapa_las.klasa)}, ${r.mapa_las.wysokosc_m} m` : '') + (r.uwagi ? `<br>${esc(r.uwagi)}` : '') +
+                 (r.zdjecie ? `<br><a target="_blank" href="/api/teren/obszary/${id}/pomiary/${esc(r.id)}/zdjecie">zdjęcie</a>` : '') + `<br><button class="link" data-del="${esc(r.id)}">usuń</button>`
+               : `<b>${esc(r.dzien)}</b> · ${r.rodzaj === 'przejazd' ? esc(VEH[r.pojazd]?.label || r.pojazd) + ': ' + RES_PL[r.wynik] + (r.koleina_cm ? `, koleina ${esc(r.koleina_cm)} cm` : '')
+                 : `penetrometr ${Math.round(r.ci_psi * 6.895)} kPa`}<br>Mapa: ${mp.rci != null ? 'RCI ' + Math.round(mp.rci) : 'brak'}` +
+                 (r.uwagi ? `<br>${esc(r.uwagi)}` : '') + (r.zdjecie ? `<br><a target="_blank" href="/api/teren/obszary/${id}/pomiary/${esc(r.id)}/zdjecie">zdjęcie</a>` : '') +
+                 `<br><button class="link" data-del="${esc(r.id)}">usuń</button>`;
+    const mk = L.circleMarker([r.lat, r.lon], {radius: 7, color: '#fff', weight: 2, fillColor: col, fillOpacity: 1}).bindPopup(html);
+    mk.on('popupopen', ev => { const a = ev.popup.getElement().querySelector('[data-del]');
+      if (a) a.onclick = async () => { if (!confirm('Usunąć pomiar?')) return; try { await api(`/api/teren/obszary/${id}/pomiary/${r.id}`, {method: 'DELETE'}); loadFieldwork(); loadCalibration(); } catch (err) { alert(err.message); } }; });
+    fwLayers.push(mk); if ($('fwOn').checked) mk.addTo(map);
+  }
+  drawPlanPins();
+}
+$('fwOn').onchange = () => { for (const l of fwLayers) $('fwOn').checked ? l.addTo(map) : map.removeLayer(l); };
+
+// ---------------------------------------------------------------- plan pomiarów i nawigacja do najbliższego punktu
+let plan = null, planLayers = [];
+function clearPlan() { for (const l of planLayers) map.removeLayer(l); planLayers = []; plan = null; $('planOut').textContent = ''; $('navBox').innerHTML = ''; $('planGpx').hidden = true; }
+const measuredNear = (p, m = 40) => fwRows.some(r => map.distance([r.lat, r.lon], [p.lat, p.lon]) <= m);
+function drawPlanPins() {
+  for (const l of planLayers) map.removeLayer(l); planLayers = [];
+  if (!plan) return;
+  for (const x of plan.punkty) {
+    const done = measuredNear(x);
+    const las = x.typ === 'las', dk = x.typ === 'dukt';
+    const mk = L.marker([x.lat, x.lon], {icon: L.divIcon({className: '', html: `<div class="pin${done ? ' done' : ''}"${!done && (las || dk) ? ` style="background:${las ? '#1e6b3a' : '#d97a00'}"` : ''}>${x.nr}</div>`, iconAnchor: [9, 9]})})
+      .bindPopup(dk ? `<b>Punkt ${x.nr}: możliwy dukt</b>${done ? ' (sprawdzony)' : ''}<br>linia oddziałowa ${x.dlugosc_linii_m} m bez drogi w OSM<br><button class="link" data-m="${x.nr}">oceń tutaj</button>`
+                 : las ? `<b>Punkt ${x.nr}: oględziny lasu</b>${done ? ' (zrobione)' : ''}<br>${esc(x.klasa)}, korony ${x.wysokosc_m} m (${esc(x.zrodlo || '')}), płat ${String(x.plat_ha).replace('.', ',')} ha` +
+                       `<br>model dla ciężkiego gąsienicowego: ${esc(x.model_ciezki_gasienicowy || '')}<br><button class="link" data-m="${x.nr}">oceń tutaj</button>`
+                     : `<b>Punkt ${x.nr}</b>${done ? ' (zmierzony)' : ''}<br>${esc(x.zakres)}, ${esc(SOIL_PL[x.gleba] || x.gleba)}<br>RCI mapy ${x.rci_mapy}<br><button class="link" data-m="${x.nr}">zmierz tutaj</button>`);
+    mk.on('popupopen', ev => { const a = ev.popup.getElement().querySelector('[data-m]');
+      if (a) a.onclick = () => { map.closePopup(); setTab('pomiar'); openForm(); setKind(las ? 'las' : dk ? 'dukt' : 'penetrometr'); fwSetPos(x.lat, x.lon); }; });
+    planLayers.push(mk); if ($('planOn').checked) mk.addTo(map);
+  }
+  drawNav();
+}
+$('planOn').onchange = () => { for (const l of planLayers) $('planOn').checked ? l.addTo(map) : map.removeLayer(l); };
+$('planBtn').onclick = async () => {
+  if (!sel) return alert('Najpierw wybierz obszar.');
+  $('planOut').textContent = 'Wybieram punkty…';
+  try {
+    plan = await api(`/api/teren/obszary/${sel}/plan_pomiarow?n=15`);
+    $('planGpx').href = `/api/teren/obszary/${sel}/plan_pomiarow.gpx?n=15`; $('planGpx').hidden = false;
+    const nl = plan.punkty.filter(x => x.typ === 'las').length, nd = plan.punkty.filter(x => x.typ === 'dukt').length;
+    $('planOut').innerHTML = `${plan.punkty.length - nl - nd} punktów pomiaru gruntu (P) z mapy z dnia ${esc(plan.dzien_mapy)}` + (nl ? `, ${nl} punktów oględzin lasu (L, zielone)` : '') + (nd ? `, ${nd} możliwych duktów (D, pomarańczowe)` : '') +
+      `. ${esc(plan.zasady)}.<div class="note">${esc(plan.jak_mierzyc)}</div>`;
+    drawPlanPins();
+    if (!myPos) $('navBox').innerHTML = '<div class="muted">Włącz GPS (przycisk na mapie), a pokażę drogę do najbliższego niezmierzonego punktu.</div>';
+  } catch (e) { $('planOut').textContent = e.message; }
+};
+function bearing(a, b) {
+  const r = Math.PI / 180, y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r),
+        x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+function drawNav() {
+  if (!plan || !myPos) return;
+  const todo = plan.punkty.filter(p => !measuredNear(p));
+  if (!todo.length) { $('navBox').innerHTML = '<div class="why">Wszystkie punkty planu zmierzone.</div>'; return; }
+  const near = todo.map(p => ({p, d: map.distance(myPos, [p.lat, p.lon])})).sort((a, b) => a.d - b.d)[0];
+  const br = bearing(myPos, L.latLng(near.p.lat, near.p.lon)), dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  $('navBox').innerHTML = `<div class="why"><b>Najbliższy punkt ${near.p.nr}</b>: ${near.d < 1000 ? Math.round(near.d) + ' m' : (near.d / 1000).toFixed(1).replace('.', ',') + ' km'}, ` +
+    `kierunek ${dirs[Math.round(br / 45) % 8]} (${Math.round(br)}°) · zostało ${todo.length} z ${plan.punkty.length}` +
+    `<div class="row" style="margin-bottom:0"><button id="navGo">Pokaż</button>${near.d < 30 ? '<button id="navMeasure" class="pri">Jestem, mierzę</button>' : ''}</div></div>`;
+  $('navGo').onclick = () => map.setView([near.p.lat, near.p.lon], 16);
+  if ($('navMeasure')) $('navMeasure').onclick = () => { openForm(); setKind(near.p.typ === 'las' || near.p.typ === 'dukt' ? near.p.typ : 'penetrometr'); fwSetPos(myPos.lat, myPos.lng); };
+}
+
+// ---------------------------------------------------------------- kolejka pomiarów bez zasięgu (IndexedDB)
+function qDb() { return new Promise((res, rej) => { const r = indexedDB.open('teren_pomiary', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kolejka', {keyPath: 'k', autoIncrement: true});
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+async function qTx(m, fn) { const db = await qDb(); return new Promise((res, rej) => { const tx = db.transaction('kolejka', m); const out = fn(tx.objectStore('kolejka'));
+  tx.oncomplete = () => res(out && out.result !== undefined ? out.result : out); tx.onerror = () => rej(tx.error); }); }
+const qPut = it => qTx('readwrite', s => s.add(it)), qAll = () => qTx('readonly', s => s.getAll()), qDel = k => qTx('readwrite', s => s.delete(k));
+async function showQueue() {
+  let items = []; try { items = await qAll(); } catch (e) {}
+  const box = $('fwQueue');
+  if (!items.length) { box.textContent = ''; return; }
+  box.innerHTML = `Zaległe pomiary w telefonie: <b>${items.length}</b> <button class="link" id="qSend">wyślij teraz</button>`;
+  $('qSend').onclick = flushQueue;
+}
+let flushing = false;
+async function flushQueue() {
+  if (flushing || !navigator.onLine) return; flushing = true;
+  let sent = 0, failed = 0;
+  try {
+    for (const it of await qAll()) {
+      const fd = new FormData(); fd.append('dane', JSON.stringify(it.dane)); if (it.zdjecie) fd.append('zdjecie', it.zdjecie, it.nazwa || 'zdjecie.jpg');
+      try { await api(`/api/teren/obszary/${it.obszar}/pomiary`, {method: 'POST', body: fd}); await qDel(it.k); sent++; }
+      catch (e) { if (e instanceof TypeError) break; failed++; }
+    }
+  } catch (e) {} finally { flushing = false; }
+  if (sent) { $('fwOut').textContent = `Wysłano zaległe pomiary: ${sent}.`; if (sel) loadFieldwork(); }
+  if (failed) $('fwOut').textContent += ` Odrzucone przez serwer: ${failed} (zostają w telefonie).`;
+  showQueue();
+}
+addEventListener('online', flushQueue);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/teren-sw.js', {scope: '/'}).catch(() => {});
+
+// ---------------------------------------------------------------- alerty
+function showUpdates() {
+  const box = $('updBox'), u = M?.ostatnia_aktualizacja, al = M?.alerty || [];
+  let h = u ? `Ostatnia aktualizacja <b>${esc(u.czas.replace('T', ' ').slice(0, 16))}</b>, nowe sceny: ${u.nowe_sceny}` + (u.blad_scen ? `<br>Sceny niedostępne: ${esc(u.blad_scen)}` : '')
+            : 'Aktualizacja automatyczna codziennie o 5:50: nowe sceny, mapy na 10 dni, alerty.';
+  if (al.length) {
+    h += '<table style="margin-top:8px"><tr><th>Dzień</th><th>Alert</th></tr>' + al.slice(0, 12).map(a => `<tr><td>${esc(a.dzien)}</td><td>${a.typ === 'roztopy' ? 'roztopy (woda nad zmarzliną)'
+      : (a.typ || '').startsWith('bariera_') ? `Bariera ${a.obiekt} (${String(a.ha).replace('.', ',')} ha): ${esc(a.opis)}`
+      : `${esc(VEH[a.pojazd]?.label || a.pojazd)}: NO-GO ${a.przed}% → <b>${a.teraz}%</b>`}</td></tr>`).join('') + '</table>';
+  } else h += '<br>Brak alertów.';
+  box.innerHTML = h;
+  showBarList();
+  const n = al.length; $('tabs').children[3].lastChild.textContent = n ? `Alerty (${n})` : 'Alerty';
+}
+$('updNow').onclick = async () => {
+  if (!sel) return;
+  try { await api(`/api/teren/obszary/${sel}/aktualizuj`, {method: 'POST'}); $('updBox').textContent = 'Aktualizacja w toku… odświeżę za minutę.'; setTimeout(() => select(sel), 60000); }
+  catch (e) { alert(e.message); }
+};
+
+// ---------------------------------------------------------------- start
+(async () => {
+  placeFloating();
+  try { VEH = await api('/api/teren/pojazdy'); } catch (e) { $('dayBox').textContent = e.message; return; }
+  if (!VEH[veh]) veh = 'osobowy';
+  drawChips(); placeFloating();
+  const list = await loadAreas();
+  if (sel && list.some(a => a.id === sel)) select(sel);
+  else if (list.length === 1) select(list[0].id);
+  else { sel = null; openPanel('menu'); }
+  setTimeout(() => { showQueue(); flushQueue(); }, 1500);
+  setInterval(async () => {
+    if (!M || (M.status !== 'running' && M.status !== 'queued')) return;
+    try { const m = await api('/api/teren/obszary/' + sel); if (m.status !== M.status) select(sel); else { M = m; $('dayBox').textContent = `Liczenie obszaru: ${m.stage || 'w kolejce'} (${Math.round((m.progress || 0) * 100)}%).`; } } catch (e) {}
+  }, 15000);
+})();
+</script>
+</body>
+</html>
